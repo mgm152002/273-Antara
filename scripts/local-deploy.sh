@@ -12,7 +12,19 @@ done
 kubectl apply -f deploy/signoz/crds.yaml >/dev/null
 kubectl -n antara delete job signoz-telemetrystore-migrator --ignore-not-found >/dev/null
 kubectl wait --for=condition=Established --timeout=60s crd/clickhouseinstallations.clickhouse.altinity.com >/dev/null
-kubectl kustomize --load-restrictor LoadRestrictionsNone deploy/local/overlay | kubectl apply -f - >/dev/null
+if [ -f deploy/local/.worker-off ]; then
+  kubectl kustomize --load-restrictor LoadRestrictionsNone deploy/local/overlay \
+    | python3 -c '
+import re, sys
+docs = sys.stdin.read().split("\n---\n")
+for i, doc in enumerate(docs):
+    if re.search(r"^kind: StatefulSet$", doc, re.M) and re.search(r"^  name: ollama$", doc, re.M):
+        docs[i] = re.sub(r"^  replicas: \d+$", "  replicas: 1\n  ordinals:\n    start: 1", doc, count=1, flags=re.M)
+print("\n---\n".join(docs))
+' | kubectl apply -f - >/dev/null
+else
+  kubectl kustomize --load-restrictor LoadRestrictionsNone deploy/local/overlay | kubectl apply -f - >/dev/null
+fi
 if [ -f deploy/local/.worker-off ]; then
   scripts/local-cluster.sh single-node
 fi
