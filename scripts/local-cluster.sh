@@ -46,8 +46,8 @@ both_nodes() {
   done
 }
 start_worker() {
-  docker start antara-k3s-worker-1 >/dev/null
-  prepare_node antara-k3s-worker-1
+  docker compose up -d worker >/dev/null 2>&1
+  prepare_node antara-worker
   until kubectl get node antara-worker --no-headers 2>/dev/null | grep -q ' Ready'; do sleep 3; done
   kubectl uncordon antara-worker >/dev/null
 }
@@ -56,16 +56,16 @@ case "${1:-up}" in
     docker run --rm --privileged busybox:1.36.1@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662 \
       sysctl -w fs.inotify.max_user_instances=1024 fs.inotify.max_user_watches=524288 >/dev/null
     docker compose up -d k3s
-    until docker exec antara-k3s-k3s-1 test -s /var/lib/rancher/k3s/server/token 2>/dev/null; do sleep 2; done
-    printf 'K3S_TOKEN=%s\n' "$(docker exec antara-k3s-k3s-1 cat /var/lib/rancher/k3s/server/token)" > .env
-    prepare_node antara-k3s-k3s-1
+    until docker exec antara-server test -s /var/lib/rancher/k3s/server/token 2>/dev/null; do sleep 2; done
+    printf 'K3S_TOKEN=%s\n' "$(docker exec antara-server cat /var/lib/rancher/k3s/server/token)" > .env
+    prepare_node antara-server
     if [ -f "$WORKER_OFF" ]; then
       wait_ready_nodes 1
       single_node
       echo "Node 2 is switched off; run '$0 worker-on' to bring it back"
     else
       docker compose up -d worker
-      prepare_node antara-k3s-worker-1
+      prepare_node antara-worker
       wait_ready_nodes 2
     fi
     kubectl get nodes
@@ -73,9 +73,9 @@ case "${1:-up}" in
   worker-off)
     touch "$WORKER_OFF"
     single_node
-    if docker inspect -f '{{.State.Running}}' antara-k3s-worker-1 2>/dev/null | grep -q true; then
+    if docker inspect -f '{{.State.Running}}' antara-worker 2>/dev/null | grep -q true; then
       kubectl drain antara-worker --ignore-daemonsets --delete-emptydir-data --timeout=180s >/dev/null
-      docker stop antara-k3s-worker-1 >/dev/null
+      docker stop antara-worker >/dev/null
     fi
     echo "Node 2 off: one pod per service on node 1"
     ;;
@@ -89,7 +89,7 @@ case "${1:-up}" in
     single_node
     ;;
   stop-worker)
-    docker stop antara-k3s-worker-1
+    docker stop antara-worker
     ;;
   start-worker)
     start_worker

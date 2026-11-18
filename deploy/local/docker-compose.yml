@@ -3,6 +3,7 @@ name: antara-k3s
 services:
   k3s:
     image: rancher/k3s:v1.31.4-k3s1
+    container_name: antara-server
     command: ["server", "--disable=metrics-server", "--write-kubeconfig-mode=644", "--tls-san=127.0.0.1"]
     hostname: antara-server
     privileged: true
@@ -20,6 +21,7 @@ services:
 
   worker:
     image: rancher/k3s:v1.31.4-k3s1
+    container_name: antara-worker
     command: ["agent", "--node-label=antara.dev/tier=workers", "--node-taint=antara.dev/workers-only=true:NoSchedule"]
     hostname: antara-worker
     privileged: true

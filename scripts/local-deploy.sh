@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 export KUBECONFIG="$PWD/deploy/local/.kube/kubeconfig.yaml"
 docker build -q -t antara-app:dev . >/dev/null
 docker build -q -t antara-signoz-udf:v0.0.1 deploy/signoz/udf >/dev/null
-for node in antara-k3s-k3s-1 antara-k3s-worker-1; do
+for node in antara-server antara-worker; do
   if docker inspect -f '{{.State.Running}}' "$node" 2>/dev/null | grep -q true; then
     docker save antara-app:dev antara-signoz-udf:v0.0.1 | docker exec -i "$node" ctr -n k8s.io images import - >/dev/null
   fi
