@@ -1,3 +1,5 @@
+from typing import Any
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -52,6 +54,10 @@ class Settings(BaseSettings):
     oidc_issuer: str = ""
     oidc_jwks_url: str = ""
     oidc_client_id: str = "antara-web"
+    login_users: dict[str, dict[str, Any]] = {}
+    session_secret: str = ""
+    session_hours: int = 12
+    service_token: str = ""
 
     service_name: str = "antara"
     otel_endpoint: str = ""
