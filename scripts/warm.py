@@ -1,5 +1,6 @@
 import argparse
 import asyncio
+import os
 import time
 from html.parser import HTMLParser
 from pathlib import Path
@@ -62,6 +63,8 @@ def plan(samples: Samples, browse: bool) -> list[tuple[str, str, str]]:
 
 async def ask(client: httpx.AsyncClient, user: str, groups: str, question: str, timeout: float) -> tuple[str, bool]:
     headers = {"X-User-Id": user, "X-User-Groups": groups}
+    if token := os.environ.get("ANTARA_SERVICE_TOKEN"):
+        headers["Authorization"] = f"Bearer {token}"
     run_id = (await client.post("/agent/runs", json={"question": question}, headers=headers)).json()["run_id"]
     started = time.perf_counter()
     while time.perf_counter() - started < timeout:

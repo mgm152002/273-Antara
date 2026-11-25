@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 import time
 
 import httpx
@@ -17,6 +18,8 @@ def main() -> None:
     args = parser.parse_args()
 
     headers = {"X-User-Id": args.user, "X-User-Groups": args.groups}
+    if token := os.environ.get("ANTARA_SERVICE_TOKEN"):
+        headers["Authorization"] = f"Bearer {token}"
     with httpx.Client(base_url=args.api, headers=headers, timeout=30) as client:
         started = time.perf_counter()
         run_id = client.post("/agent/runs", json={"question": args.question}).raise_for_status().json()["run_id"]

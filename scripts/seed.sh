@@ -6,6 +6,7 @@ EVERYONE="employees,contractors,managers,security-leads"
 INTERNAL="employees,managers,security-leads"
 AUTH_USER="X-User-Id: seed"
 AUTH_GROUPS="X-User-Groups: employees,contractors,managers,security-leads,operators"
+AUTH_TOKEN="Authorization: Bearer ${ANTARA_SERVICE_TOKEN:-}"
 
 audience() {
   case "$1" in
@@ -20,11 +21,11 @@ audience() {
 added=0
 for file in demo/policies/*.md; do
   name=$(basename "$file")
-  if curl -fs -H "$AUTH_USER" -H "$AUTH_GROUPS" "$API/documents?title=$name" | grep -q '"document_id"'; then
+  if curl -fs -H "$AUTH_USER" -H "$AUTH_GROUPS" -H "$AUTH_TOKEN" "$API/documents?title=$name" | grep -q '"document_id"'; then
     echo "already loaded  $name"
     continue
   fi
-  curl -fs -o /dev/null -H "$AUTH_USER" -H "$AUTH_GROUPS" -F "file=@$file" -F "groups=$(audience "$name")" "$API/documents"
+  curl -fs -o /dev/null -H "$AUTH_USER" -H "$AUTH_GROUPS" -H "$AUTH_TOKEN" -F "file=@$file" -F "groups=$(audience "$name")" "$API/documents"
   echo "uploaded        $name  ->  $(audience "$name")"
   added=$((added + 1))
 done
@@ -34,7 +35,7 @@ printf 'waiting for %s documents to be READY' "$total"
 for _ in $(seq 1 120); do
   ready=0
   for file in demo/policies/*.md; do
-    curl -fs -H "$AUTH_USER" -H "$AUTH_GROUPS" "$API/documents?title=$(basename "$file")" | grep -q '"status": *"READY"' && ready=$((ready + 1))
+    curl -fs -H "$AUTH_USER" -H "$AUTH_GROUPS" -H "$AUTH_TOKEN" "$API/documents?title=$(basename "$file")" | grep -q '"status": *"READY"' && ready=$((ready + 1))
   done
   [ "$ready" -ge "$total" ] && break
   printf '.'

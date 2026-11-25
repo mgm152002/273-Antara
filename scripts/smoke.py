@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 import time
 import urllib.error
 import urllib.request
@@ -29,6 +30,8 @@ class Api:
         content_type: str = "application/json",
     ) -> tuple[int, object]:
         headers = {"X-User-Id": user, "X-User-Groups": USERS[user]}
+        if token := os.environ.get("ANTARA_SERVICE_TOKEN"):
+            headers["Authorization"] = f"Bearer {token}"
         data = raw
         if body is not None:
             data = json.dumps(body).encode()

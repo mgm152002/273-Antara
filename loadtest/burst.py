@@ -1,5 +1,6 @@
 import argparse
 import asyncio
+import os
 import random
 import statistics
 import time
@@ -62,6 +63,8 @@ async def main() -> None:
     latencies: list[float] = []
     semaphore = asyncio.Semaphore(args.concurrency)
     headers = {"X-User-Id": args.user, "X-User-Groups": args.groups}
+    if token := os.environ.get("ANTARA_SERVICE_TOKEN"):
+        headers["Authorization"] = f"Bearer {token}"
     async with httpx.AsyncClient(base_url=args.api, headers=headers, timeout=60) as client:
         started = time.perf_counter()
         jobs = [bounded(semaphore, upload(client, i, codes, latencies)) for i in range(args.docs)]
