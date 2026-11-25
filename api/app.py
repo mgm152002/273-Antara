@@ -146,6 +146,7 @@ async def auth_config() -> dict[str, object]:
         "issuer": settings.oidc_issuer,
         "client_id": settings.oidc_client_id,
         "users": users,
+        "environment": settings.environment_label,
     }
 
 

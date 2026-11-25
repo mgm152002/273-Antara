@@ -846,6 +846,7 @@ $("prove").addEventListener("click", async () => {
 $("who").addEventListener("change", refresh);
 async function startAuth() {
   const config = await (await fetch("/auth/config")).json();
+  document.querySelector(".env").textContent = config.environment;
   const me = await antaraLogin.start(config);
   if (!me) return;
   $("who").replaceWith(el("button", { id: "who", class: "signout", type: "button", title: "Sign out" }, `${me.user_id} · Sign out`));

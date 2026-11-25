@@ -177,3 +177,17 @@ async def test_tool_pages_are_for_operators_only(client: httpx.AsyncClient, pass
 async def test_the_shared_login_script_is_served(client: httpx.AsyncClient) -> None:
     response = await client.get("/login.js")
     assert response.status_code == 200 and "javascript" in response.headers["content-type"]
+
+
+async def test_auth_config_names_the_environment_and_lists_users_only_in_password_mode(
+    client: httpx.AsyncClient, monkeypatch
+) -> None:
+    from common.config import settings
+
+    config = (await client.get("/auth/config")).json()
+    assert config["environment"] == "local · k3s" and config["users"] == []
+    monkeypatch.setattr(settings, "environment_label", "aws · k3s")
+    monkeypatch.setattr(settings, "auth_mode", "password")
+    monkeypatch.setattr(settings, "login_users", {"erin": {}, "alice": {}})
+    config = (await client.get("/auth/config")).json()
+    assert config["environment"] == "aws · k3s" and config["users"] == ["alice", "erin"]

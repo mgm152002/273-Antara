@@ -60,6 +60,7 @@ class Settings(BaseSettings):
     service_token: str = ""
 
     service_name: str = "antara"
+    environment_label: str = "local · k3s"
     otel_endpoint: str = ""
     temporal_metrics_port: int = 0
 

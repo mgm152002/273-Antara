@@ -16,6 +16,7 @@ patches:
   - target: {kind: ConfigMap, name: antara-config}
     patch: |-
       - {op: replace, path: /data/AUTH_MODE, value: password}
+      - {op: add, path: /data/ENVIRONMENT_LABEL, value: "aws · k3s"}
   - target: {kind: Ingress, name: "antara|antara-tools"}
     patch: |-
       - {op: add, path: /spec/rules/0/host, value: ANTARA_HOST}
