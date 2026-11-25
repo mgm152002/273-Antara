@@ -1,10 +1,12 @@
+import asyncio
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
+from typing import Annotated
 
-from fastapi import Depends, FastAPI, Form, HTTPException, Request, UploadFile
+from fastapi import Cookie, Depends, FastAPI, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from opentelemetry import trace
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
@@ -14,7 +16,7 @@ from temporalio.client import Client
 
 from api import services
 from api.admission import BacklogGate, InflightLimit, LoadGate, Overloaded
-from api.auth import current_user
+from api.auth import SESSION_COOKIE, current_user, issue_session, login, tool_access
 from api.metrics import PrometheusAdmissionMetrics
 from api.ops.router import router as ops_router
 from api.postgres import PostgresApprovalInbox, PostgresDocumentCatalog
@@ -131,9 +133,60 @@ async def ops_console() -> FileResponse:
     return FileResponse(STATIC_DIR / "ops.html")
 
 
+@app.get("/login.js", include_in_schema=False)
+async def login_script() -> FileResponse:
+    return FileResponse(STATIC_DIR / "login.js", media_type="text/javascript")
+
+
 @app.get("/auth/config")
-async def auth_config() -> dict[str, str]:
-    return {"mode": settings.auth_mode, "issuer": settings.oidc_issuer, "client_id": settings.oidc_client_id}
+async def auth_config() -> dict[str, object]:
+    users = sorted(settings.login_users) if settings.auth_mode == "password" else []
+    return {
+        "mode": settings.auth_mode,
+        "issuer": settings.oidc_issuer,
+        "client_id": settings.oidc_client_id,
+        "users": users,
+    }
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(max_length=64)
+    password: str = Field(max_length=256)
+
+
+@app.post("/auth/login")
+async def sign_in(body: LoginRequest, request: Request) -> JSONResponse:
+    user = await asyncio.to_thread(login, body.username, body.password)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Wrong username or password")
+    response = JSONResponse({"user_id": user.user_id, "groups": user.groups})
+    response.set_cookie(
+        SESSION_COOKIE,
+        issue_session(user),
+        max_age=settings.session_hours * 3600,
+        httponly=True,
+        samesite="lax",
+        secure=request.headers.get("x-forwarded-proto") == "https",
+    )
+    return response
+
+
+@app.post("/auth/logout", status_code=204)
+async def sign_out() -> Response:
+    response = Response(status_code=204)
+    response.delete_cookie(SESSION_COOKIE)
+    return response
+
+
+@app.get("/auth/me")
+async def who_am_i(user: UserContext = Depends(current_user)) -> dict[str, object]:
+    return {"user_id": user.user_id, "groups": user.groups}
+
+
+@app.get("/auth/check/{group}", include_in_schema=False)
+async def check_tool_access(group: str, antara_session: Annotated[str, Cookie()] = "") -> Response:
+    status = tool_access(group, antara_session)
+    return Response(status_code=status, headers={"Location": "/ops"} if status == 302 else None)
 
 
 @app.get("/healthz")

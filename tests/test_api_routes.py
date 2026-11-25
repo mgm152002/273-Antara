@@ -125,3 +125,55 @@ async def test_documents_can_be_looked_up_by_exact_title(client: httpx.AsyncClie
     response = await client.get("/documents", params={"title": "vpn-faq.md"}, headers=ALICE)
     assert response.status_code == 200
     assert catalog.listed == (["employees"], "vpn-faq.md")
+
+
+@pytest.fixture
+def password_mode(monkeypatch):
+    from common.config import settings
+    from common.passwords import hash_password
+
+    monkeypatch.setattr(settings, "auth_mode", "password")
+    monkeypatch.setattr(settings, "session_secret", "s" * 32)
+    monkeypatch.setattr(
+        settings,
+        "login_users",
+        {
+            "alice": {"groups": ["employees"], "password": hash_password("alice-pw", iterations=1000)},
+            "erin": {"groups": ["operators"], "password": hash_password("erin-pw", iterations=1000)},
+        },
+    )
+
+
+async def test_signing_in_sets_a_cookie_that_later_requests_use(client: httpx.AsyncClient, password_mode) -> None:
+    assert (await client.post("/auth/login", json={"username": "alice", "password": "nope"})).status_code == 401
+    assert (await client.get("/documents", headers=ALICE)).status_code == 401
+    response = await client.post("/auth/login", json={"username": "alice", "password": "alice-pw"})
+    assert response.status_code == 200
+    assert response.json() == {"user_id": "alice", "groups": ["employees"]}
+    assert "httponly" in response.headers["set-cookie"].lower()
+    assert "secure" not in response.headers["set-cookie"].lower()
+    assert (await client.get("/auth/me")).json() == {"user_id": "alice", "groups": ["employees"]}
+    assert (await client.get("/documents")).status_code == 200
+    assert (await client.post("/auth/logout")).status_code == 204
+    assert (await client.get("/auth/me")).status_code == 401
+
+
+async def test_sessions_are_secure_cookies_behind_https(client: httpx.AsyncClient, password_mode) -> None:
+    response = await client.post(
+        "/auth/login", json={"username": "erin", "password": "erin-pw"}, headers={"X-Forwarded-Proto": "https"}
+    )
+    assert "secure" in response.headers["set-cookie"].lower()
+
+
+async def test_tool_pages_are_for_operators_only(client: httpx.AsyncClient, password_mode) -> None:
+    response = await client.get("/auth/check/operators")
+    assert response.status_code == 302 and response.headers["location"] == "/ops"
+    await client.post("/auth/login", json={"username": "alice", "password": "alice-pw"})
+    assert (await client.get("/auth/check/operators")).status_code == 403
+    await client.post("/auth/login", json={"username": "erin", "password": "erin-pw"})
+    assert (await client.get("/auth/check/operators")).status_code == 204
+
+
+async def test_the_shared_login_script_is_served(client: httpx.AsyncClient) -> None:
+    response = await client.get("/login.js")
+    assert response.status_code == 200 and "javascript" in response.headers["content-type"]

@@ -304,6 +304,7 @@
     </section>
   </aside>
 </main>
+<script src="/login.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const terminal = new Set(["COMPLETED", "DENIED", "FAILED", "EXPIRED"]);
@@ -367,6 +368,14 @@ async function startAuth() {
   auth.mode = config.mode;
   auth.issuer = config.issuer;
   auth.clientId = config.client_id;
+  if (auth.mode === "password") {
+    const me = await antaraLogin.start(config);
+    $("picker").hidden = true;
+    $("account").hidden = false;
+    $("signed-in").textContent = `${me.user_id} · ${me.groups.join(", ")}`;
+    $("logout").addEventListener("click", () => antaraLogin.signOut());
+    return;
+  }
   if (auth.mode !== "oidc") return;
   $("picker").hidden = true;
   const params = new URLSearchParams(location.search);
@@ -397,12 +406,17 @@ function identity() {
   if (auth.mode === "oidc") {
     return { user: auth.claims?.preferred_username || "", groups: (auth.claims?.groups || []).join(",") };
   }
+  if (auth.mode === "password") {
+    const me = antaraLogin.user();
+    return { user: me?.user_id || "", groups: (me?.groups || []).join(",") };
+  }
   const [user, groups] = $("who").value.split("|");
   return { user, groups };
 }
 
 async function headers(extra = {}) {
   if (auth.mode === "oidc") return { Authorization: `Bearer ${await freshToken()}`, ...extra };
+  if (auth.mode === "password") return { ...extra };
   const { user, groups } = identity();
   return { "X-User-Id": user, "X-User-Groups": groups, ...extra };
 }
@@ -410,6 +424,7 @@ async function headers(extra = {}) {
 async function api(path, options = {}) {
   const response = await fetch(path, { ...options, headers: await headers(options.headers) });
   if (response.status === 401 && auth.mode === "oidc") { await login(); throw new Error("Signing in again"); }
+  if (response.status === 401 && auth.mode === "password") { await antaraLogin.prompt("Your session ended. Sign in again."); throw new Error("Signed in again; try once more"); }
   if (!response.ok) {
     const retry = response.headers.get("Retry-After");
     let detail = response.statusText;

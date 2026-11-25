@@ -44,6 +44,7 @@
 
   main { max-width: 1440px; margin: 0 auto; padding: 20px 24px 40px; }
   @media (max-width: 1000px) { main { padding: 14px; } .top-inner { padding: 0 14px; gap: 12px; } .env { display: none; } }
+  .signout { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
   @media (max-width: 640px) { .live { display: none; } .nav { margin-left: 0; } .nav a { padding: 0 6px; } .top-inner { gap: 8px; } select { max-width: 130px; } }
   .page-title { display: flex; align-items: baseline; justify-content: space-between; margin: 4px 0 16px; gap: 12px; flex-wrap: wrap; }
   .page-title h1 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
@@ -337,6 +338,7 @@
   </div>
   </div>
 </main>
+<script src="/login.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const timeline = [];
@@ -371,6 +373,7 @@ function el(tag, attrs = {}, ...children) {
 }
 
 function headers(extra = {}) {
+  if (antaraLogin.mode() === "password") return { ...extra };
   const [user, groups] = $("who").value.split("|");
   return { "X-User-Id": user, "X-User-Groups": groups, ...extra };
 }
@@ -841,13 +844,22 @@ $("prove").addEventListener("click", async () => {
 });
 
 $("who").addEventListener("change", refresh);
+async function startAuth() {
+  const config = await (await fetch("/auth/config")).json();
+  const me = await antaraLogin.start(config);
+  if (!me) return;
+  $("who").replaceWith(el("button", { id: "who", class: "signout", type: "button", title: "Sign out" }, `${me.user_id} · Sign out`));
+  $("who").addEventListener("click", () => antaraLogin.signOut());
+}
 setInterval(() => {
   const age = Math.round((Date.now() - lastOk) / 1000);
   $("live").textContent = lastOk ? `Live · updated ${age} s ago` : ($("denied").hidden ? "Connecting" : "No access");
   $("live").classList.toggle("stale", !lastOk || age > 6);
 }, 1000);
-refresh();
-setInterval(refresh, 2000);
+startAuth().then(() => {
+  refresh();
+  setInterval(refresh, 2000);
+});
 </script>
 </body>
 </html>
