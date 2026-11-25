@@ -274,6 +274,8 @@ kind: Ingress
 metadata:
   name: antara-tools
   namespace: antara
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: antara-operators-only@kubernetescrd
 spec:
   rules:
     - http:
@@ -294,6 +296,15 @@ metadata:
   namespace: antara
 spec:
   retry: {attempts: 4, initialInterval: 100ms}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: operators-only
+  namespace: antara
+spec:
+  forwardAuth:
+    address: http://api.antara.svc.cluster.local:8000/auth/check/operators
 ---
 apiVersion: traefik.io/v1alpha1
 kind: ServersTransport
