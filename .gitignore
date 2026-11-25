@@ -13,3 +13,6 @@ evals/results/
 CLAUDE.md
 deploy/instana/agent.env
 deploy/local/.worker-off
+deploy/aws/.kubeconfig
+deploy/aws/.demo-password
+deploy/aws/overlay/login.env

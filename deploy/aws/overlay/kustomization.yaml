@@ -1,0 +1,24 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../local/overlay
+  - traefik.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+secretGenerator:
+  - name: antara-login
+    namespace: antara
+    envs: [login.env]
+patches:
+  - target: {kind: Deployment, name: api}
+    patch: |-
+      - {op: add, path: /spec/template/spec/containers/0/envFrom/-, value: {secretRef: {name: antara-login}}}
+  - target: {kind: ConfigMap, name: antara-config}
+    patch: |-
+      - {op: replace, path: /data/AUTH_MODE, value: password}
+  - target: {kind: Ingress, name: "antara|antara-tools"}
+    patch: |-
+      - {op: add, path: /spec/rules/0/host, value: ANTARA_HOST}
+      - {op: add, path: /metadata/annotations/traefik.ingress.kubernetes.io~1router.entrypoints, value: websecure}
+      - {op: add, path: /metadata/annotations/traefik.ingress.kubernetes.io~1router.tls, value: "true"}
+      - {op: add, path: /metadata/annotations/traefik.ingress.kubernetes.io~1router.tls.certresolver, value: le}
