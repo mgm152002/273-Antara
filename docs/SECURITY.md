@@ -23,8 +23,9 @@ A default-deny NetworkPolicy lets pods talk only to each other, to cluster DNS a
 
 - The optional IBM Instana integration (`scripts/instana.sh`, off by default) sends trace metadata and Kubernetes inventory to IBM's cloud while it is enabled. It is an explicit, reversible exception to "nothing leaves the network"; the default deployment never contacts it.
 
-- Header sign-in (the demo mode) trusts the user named in the request. Real deployments use the OIDC mode, where identity comes from a signed token.
+- Header sign-in (the laptop mode) trusts the user named in the request. The public AWS deployment uses password mode (hashed passwords, signed HTTP-only session cookies, server-side groups), and real deployments use the OIDC mode, where identity comes from a signed token. The five demo accounts share one generated password.
+- Password mode has no lockout after failed attempts; the generated password and PBKDF2 hashing are the defence against guessing.
 - There is no per-user rate limit yet; the limits above are shared by everyone.
-- SigNoz and the Temporal UI have no login. SigNoz runs in impersonation mode, so anyone who can reach the app is a SigNoz administrator; the Temporal UI shows every question and answer (read-only). Production puts both behind single sign-on.
+- SigNoz and the Temporal UI have no login of their own. SigNoz runs in impersonation mode and the Temporal UI shows every question and answer. In password mode Traefik asks the API before serving either page, so only signed-in operators reach them; in header mode (the laptop) anyone who can reach the app can open them. Production puts both behind single sign-on.
 - SigNoz runs inside the cluster and its pods cannot reach the internet (its usage reporting is switched off and blocked). Its web page does ask the viewer's browser to load fonts from Google; no monitoring data goes with that request.
 - The application image `antara-app` is built from this repository on each deploy rather than pinned by digest.

@@ -59,12 +59,26 @@ Short records of the choices that shape Antara, what we gave up, and when we wou
 
 **Why.** A busy pod simply does not pull, so load spreads without a balancer, and one slow lane (embeddings) cannot starve another (questions). The GPU lane is a separate queue, so capability-aware scheduling is just which queue a task goes to, with a 20-second fallback to CPU.
 
-## 7. Header sign-in for the demo, OIDC for real use
+## 7. Three sign-in modes: headers on the laptop, passwords on the public link, OIDC for real use
 
-**Decision.** The demo trusts `X-User-Id` and `X-User-Groups`; the same code supports OIDC tokens.
+**Decision.** `AUTH_MODE` picks how the API learns who is asking. `headers` (local) trusts `X-User-Id` and `X-User-Groups`. `password` (the AWS deployment) checks a PBKDF2-hashed password, takes the user's groups from the server, and keeps the user in an HS256-signed, HTTP-only cookie; scripts and the in-cluster flood present a service token instead. `oidc` verifies tokens from an identity provider.
 
-**Why.** It lets one laptop show five people with different access. **It is not authentication**: anyone who reaches the app can claim any identity. Real deployments run with `AUTH_MODE=oidc`, where identity comes from a signed token.
+**Why.** Header mode lets one laptop switch between five people in one click, but **it is not authentication**: anyone who reaches the app can claim any identity, so it must never face the internet. Password mode is the smallest real login that a public demo link needs, with no extra service to run. Production uses `oidc` with the company's identity provider. In password mode Traefik also asks the API before serving SigNoz and the Temporal UI, which have no login of their own, so only operators reach them.
 
-## 8. GPU lane simulated locally
+## 8. GPU lane simulated on CPU
 
-The laptop has no NVIDIA GPU, so the `ingest-gpu` workers run on CPU locally. The scheduling mechanism (separate queue, pickup timeout, fallback) is real; the hardware speed-up is not. On AWS the same deployment runs on a GPU node.
+Neither the laptop nor the AWS deployment has an NVIDIA GPU, so the `ingest-gpu` workers run on CPU. The scheduling mechanism (separate queue, pickup timeout, fallback) is real; the hardware speed-up is not. A GPU node running vLLM behind the same gateway port is the production upgrade.
+
+## 9. SigNoz inside the cluster for monitoring
+
+**Decision.** Traces, metrics and logs go from an OpenTelemetry collector on each node to SigNoz, which runs inside the cluster. No hosted monitoring service (CloudWatch, Datadog, Grafana Cloud) is used, even on AWS.
+
+**Why.** Telemetry is data too. Traces and logs carry user IDs, workflow IDs, document names and error details, so shipping them to a hosted service would break the guarantee that nothing leaves the network, and with egress locked it would not work at all. SigNoz is open source and keeps all three signals in one place, which replaced Jaeger, Prometheus and Grafana and saved memory on a small cluster.
+
+**Trade-off.** SigNoz is a single instance (ClickHouse on node 1, about 4 GB of memory), so monitoring is down while node 1 is. EC2's own per-node CPU and network graphs remain available in the AWS console without sending anything from the cluster.
+
+## 10. Two ARM nodes on AWS for the public demo
+
+**Decision.** The public deployment runs the local manifests unchanged on two `m7g.xlarge` nodes (4 vCPUs, 16 GB, ARM) in us-east-2, on the team's AWS credits. Traefik serves HTTPS with a Let's Encrypt certificate for an `sslip.io` name on an Elastic IP.
+
+**Why.** The rubric asks for a cloud link that works flawlessly, so the cloud runs exactly what was tested: the same model, overlay and node layout. ARM nodes run the images built on Apple Silicon without cross-compiling, and unlike burstable `t3` nodes they do not slow down when Ollama keeps the CPU busy. They cost $0.33 an hour for both, and stop between rehearsals.
