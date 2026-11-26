@@ -195,8 +195,37 @@
   .event i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); align-self: center; }
   .event.chaos i { background: var(--bad); } .event.heal i { background: var(--ok); }
   .empty { padding: 14px 16px; color: var(--muted); font-size: 12.5px; }
-  .incident { display: flex; justify-content: space-between; gap: 12px; padding: 9px 16px; border-bottom: 1px solid var(--hair); font-size: 12.5px; }
+  .incident { display: flex; width: 100%; justify-content: space-between; gap: 12px; padding: 9px 16px; border: 0; border-bottom: 1px solid var(--hair);
+    background: none; color: var(--ink); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+  .incident:hover, .incident:focus-visible { background: var(--hair); outline: none; }
   .incident:last-child { border-bottom: 0; }
+  .incident .open-arrow { color: var(--muted); margin-left: 6px; }
+  .incident > .muted { white-space: nowrap; }
+  .more-incidents { display: block; width: 100%; padding: 9px 16px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+  #incident-dialog { width: min(620px, calc(100vw - 32px)); max-height: calc(100vh - 64px); padding: 0; border: 1px solid var(--line); border-radius: 12px;
+    background: var(--panel); color: var(--ink); box-shadow: 0 20px 60px rgb(0 0 0 / .25); }
+  #incident-dialog::backdrop { background: rgb(10 15 25 / .45); }
+  .dialog-head { display: flex; align-items: flex-start; gap: 12px; padding: 16px 18px 12px; border-bottom: 1px solid var(--line); }
+  .dialog-head h3 { margin: 0 0 6px; font-size: 16px; line-height: 1.35; }
+  .dialog-head .close { margin-left: auto; border: 0; background: none; color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer; padding: 2px 4px; }
+  .dialog-meta { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; color: var(--muted); font-size: 12px; }
+  .tag { display: inline-block; padding: 1px 7px; border-radius: 4px; font-size: 11.5px; font-weight: 600; background: var(--warn-tint); color: var(--warn); }
+  .tag.resolved { background: var(--ok-tint); color: var(--ok); }
+  .tag.system { background: var(--bg); color: var(--soft); border: 1px solid var(--line); font-weight: 500; }
+  .dialog-body { padding: 4px 18px 16px; overflow-y: auto; max-height: calc(100vh - 260px); }
+  .dialog-body h4 { margin: 14px 0 6px; font-size: 12.5px; font-weight: 600; color: var(--soft); }
+  .entries { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .entries li { padding: 8px 10px; border-radius: 7px; background: var(--bg); font-size: 13px; }
+  .entries li small { display: block; color: var(--muted); font-size: 11.5px; margin-bottom: 2px; }
+  .entries li.resolved { background: var(--ok-tint); }
+  .dialog-form { padding: 12px 18px 16px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
+  .dialog-form label { font-size: 12px; color: var(--soft); }
+  .dialog-form textarea { width: 100%; box-sizing: border-box; min-height: 70px; resize: vertical; padding: 8px 10px; font: 13px/1.45 var(--sans);
+    color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 7px; }
+  .dialog-form .row { display: flex; gap: 8px; align-items: center; }
+  .dialog-form .row .error { color: var(--bad); font-size: 12px; margin-right: auto; }
+  .dialog-form .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+  .dialog-done { padding: 12px 18px 16px; border-top: 1px solid var(--line); color: var(--ok); font-size: 13px; }
   .incident b { font-size: 12px; font-weight: 600; margin-right: 8px; padding: 1px 6px; border-radius: 4px; background: var(--warn-tint); color: var(--warn); }
 
   .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); }
@@ -389,9 +418,10 @@
         </div>
       </section>
       <section class="panel">
-        <div class="panel-head"><h2>Open incidents</h2></div>
+        <div class="panel-head"><h2>Open incidents</h2><small>Click one to update or resolve it</small></div>
         <div id="incidents"></div>
       </section>
+      <dialog id="incident-dialog" aria-labelledby="incident-title"></dialog>
     </div>
   </div>
   </div>
@@ -402,6 +432,7 @@ const $ = (id) => document.getElementById(id);
 const timeline = [];
 const MAX_EVENTS = 10;
 const MAX_INCIDENTS = 4;
+let allIncidents = false;
 let previous = null;
 let gpuDown = false;
 let agentsDown = false;
@@ -518,6 +549,8 @@ const EVENT_TEXT = {
   "chaos.flood-started": (d) => [`Flood started: ${d.documents} uploads, ${d.questions} questions`, "chaos"],
   "chaos.flood-finished": (d) => [`Flood finished: ${floodSummary(d.responses || {})}`, "info"],
   "ops.reconciler-triggered": () => ["Reconciler run requested", "info"],
+  "incident.updated": (d) => [`Update posted to the reporters of "${d.title}"`, "info"],
+  "incident.resolved": (d) => [`Resolved incident "${d.title}"`, "heal"],
   "ops.egress-check": (d) => [d.target
     ? `Tried ${d.target} from inside the cluster: ${d.reachable.length ? "it got out" : "stopped"}`
     : `Egress check${d.origin?.pod ? ` from ${d.origin.pod}` : ""}: ${d.total - d.blocked} of ${d.total} requests left the cluster`, d.reachable.length ? "chaos" : "heal"],
@@ -893,14 +926,19 @@ function render(state) {
       gpuReady ? "GPU lane up" : "Fallback to CPU", "Disable GPU lane", gpuReady ? "" : "alert"),
   );
 
-  const shownIncidents = state.incidents.slice(0, MAX_INCIDENTS);
+  const shownIncidents = allIncidents ? state.incidents : state.incidents.slice(0, MAX_INCIDENTS);
   const hiddenIncidents = state.incidents.length - shownIncidents.length;
-  $("incidents").replaceChildren(...(state.incidents.length ? shownIncidents.map((incident) =>
-    el("div", { class: "incident" },
+  const more = el("button", { class: "more-incidents", type: "button" }, `Show ${hiddenIncidents} more`);
+  more.addEventListener("click", () => { allIncidents = true; render(state); });
+  $("incidents").replaceChildren(...(state.incidents.length ? shownIncidents.map((incident) => {
+    const row = el("button", { class: "incident", type: "button" },
       el("span", {}, el("b", {}, incident.system || "other"), incident.title),
-      el("span", { class: "muted" }, `${incident.reporters} report${incident.reporters === 1 ? "" : "s"}`)))
+      el("span", { class: "muted" }, `${incident.reporters} report${incident.reporters === 1 ? "" : "s"}`, el("span", { class: "open-arrow", "aria-hidden": "true" }, "›")));
+    row.addEventListener("click", () => openIncident(incident.incident_id));
+    return row;
+  })
     : [el("div", { class: "empty" }, "No open incidents.")]),
-    ...(hiddenIncidents > 0 ? [el("div", { class: "empty" }, `+${hiddenIncidents} more`)] : []));
+    ...(hiddenIncidents > 0 ? [more] : []));
 
   const grouped = [];
   for (const item of timeline) {
@@ -990,6 +1028,66 @@ $("chaos").addEventListener("click", async (event) => {
     setTimeout(() => { cooling.delete(button); refresh(); }, COOLDOWN_MS);
   }
 });
+
+function stamp(iso) {
+  return iso ? ago(new Date(iso)) : "";
+}
+
+function incidentView(incident) {
+  const resolved = incident.status !== "OPEN";
+  const close = el("button", { class: "close", type: "button", "aria-label": "Close" }, "×");
+  close.addEventListener("click", () => $("incident-dialog").close());
+  const head = el("div", { class: "dialog-head" },
+    el("div", {},
+      el("h3", { id: "incident-title" }, incident.title),
+      el("div", { class: "dialog-meta" },
+        el("span", { class: `tag ${resolved ? "resolved" : ""}` }, resolved ? "Resolved" : "Open"),
+        el("span", { class: "tag system" }, incident.system || "other"),
+        `Opened ${stamp(incident.opened)} · ${incident.reporters} ${incident.reporters === 1 ? "person" : "people"} reported it`)),
+    close);
+  const reports = el("ul", { class: "entries" }, ...incident.reports.map((report) =>
+    el("li", {}, el("small", {}, `${report.reporter_id} · ${stamp(report.at)}`), report.text)));
+  const updates = incident.updates.length
+    ? el("ul", { class: "entries" }, ...incident.updates.map((update) =>
+        el("li", { class: update.kind === "resolved" ? "resolved" : "" },
+          el("small", {}, `${update.kind === "resolved" ? "Resolved" : "Update"} by ${update.author_id} · ${stamp(update.at)}`), update.text)))
+    : el("p", { class: "muted" }, "No updates yet. Reporters see what you post here on their helpdesk.");
+  const body = el("div", { class: "dialog-body" }, el("h4", {}, "Reports"), reports, el("h4", {}, "Updates to reporters"), updates);
+  if (resolved) return [head, body, el("div", { class: "dialog-done" }, "This incident is resolved. Its reporters have been told.")];
+  const text = el("textarea", { id: "incident-text", maxlength: "1000", placeholder: "For example: Engineers are restarting the VPN gateway. Next update in 15 minutes." });
+  const problem = el("span", { class: "error", role: "alert" });
+  const post = el("button", { class: "btn", type: "button" }, "Post update");
+  const resolve = el("button", { class: "btn primary", type: "button" }, "Resolve incident");
+  const send = (asResolution) => async () => {
+    problem.textContent = "";
+    post.disabled = resolve.disabled = true;
+    try {
+      const updated = await call(`/ops/incidents/${incident.incident_id}/updates`, { text: text.value, resolve: asResolution });
+      $("incident-dialog").replaceChildren(...incidentView(updated));
+      refresh();
+    } catch (error) {
+      problem.textContent = error.message;
+      post.disabled = resolve.disabled = false;
+    }
+  };
+  post.addEventListener("click", send(false));
+  resolve.addEventListener("click", send(true));
+  const form = el("div", { class: "dialog-form" },
+    el("label", { for: "incident-text" }, `Message to the ${incident.reporters === 1 ? "reporter" : `${incident.reporters} reporters`}`),
+    text, el("div", { class: "row" }, problem, post, resolve));
+  return [head, body, form];
+}
+
+async function openIncident(incidentId) {
+  const dialog = $("incident-dialog");
+  try {
+    dialog.replaceChildren(...incidentView(await call(`/ops/incidents/${incidentId}`)));
+    if (!dialog.open) dialog.showModal();
+    dialog.querySelector("textarea")?.focus();
+  } catch (error) {
+    $("notice").textContent = error.message;
+  }
+}
 
 const AUTO_CHECK_MS = 5 * 60 * 1000;
 const POLICY_MS = 10 * 1000;
