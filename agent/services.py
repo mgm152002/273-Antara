@@ -193,9 +193,10 @@ async def generate(request: GenerateRequest, model: ChatModel, min_score: float 
         return guard_answer(answer, flags)
     message = await model.generate_with_tools(messages, schemas(request.tool_names))
     calls = message.get("tool_calls") or []
-    if not calls:
+    offered = request.tool_names or []
+    if not calls and not (len(offered) == 1 and offered[0] in REGISTRY):
         return guard_answer(message.get("content") or "", flags)
-    function = calls[0]["function"]
+    function = calls[0]["function"] if calls else {"name": offered[0], "arguments": {}}
     spec = REGISTRY.get(function["name"])
     arguments = parse_arguments(function.get("arguments"))
     if spec is None:

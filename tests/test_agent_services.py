@@ -452,3 +452,18 @@ async def test_a_copied_passage_is_asked_again_as_a_real_answer() -> None:
     assert turn.answer == "Standard accounts rotate every 180 days [1]."
     assert turn.flags == ["copied-passage-retried"]
     assert model.chat_calls[1][-1] == {"role": "user", "content": services.HOLLOW_RETRY}
+
+
+async def test_an_access_request_still_reaches_the_tool_when_the_model_only_replies_in_words() -> None:
+    model = FakeModel(reply="I'm sorry, but I can't assist with that.")
+    question = "I need read access to the production database for the billing migration"
+    turn = await services.generate(GenerateRequest(question, [VPN_CHUNK], tool_names=["request_access"]), model)
+    assert turn.tool_call is not None and turn.tool_call.name == "request_access"
+    assert turn.tool_call.arguments["role"] == "read" and turn.tool_call.requires_approval
+    assert "production database" in turn.tool_call.arguments["system"]
+
+
+async def test_a_vague_access_request_is_answered_with_a_question_for_the_details() -> None:
+    model = FakeModel(reply="To get access, ask the helpdesk.")
+    turn = await services.generate(GenerateRequest("I need access", [VPN_CHUNK], tool_names=["request_access"]), model)
+    assert turn.needs_input and "Which system" in turn.answer
