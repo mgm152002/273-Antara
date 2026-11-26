@@ -55,6 +55,13 @@ UNSAFE_ANSWER = "I can't help with that safely. Please contact the IT helpdesk d
 NOT_FOUND_ANSWER = "I couldn't find that in company documents. Try rephrasing, or ask the IT helpdesk."
 HOLLOW_RETRY = "Answer the question in one or two full sentences using the passages, then cite them like [1]."
 HOLLOW = re.compile(r"\[\d+\]|[\s.,;:!?-]")
+DECLINE = re.compile(
+    r"\b(context|passages?|documents?|sources?|provided (?:information|text))\b[^.]{0,40}"
+    r"\b(does not|doesn't|do not|don't|did not)\s+(provide|mention|contain|include|say|specify|cover|address)\b"
+    r"|\b(i|we)\s+(could not|couldn't|cannot|can't|was unable to)\s+(find|locate)\b"
+    r"|\bno information (about|on|regarding)\b",
+    re.IGNORECASE,
+)
 CITATION = re.compile(r"\[\d+\]")
 COPIED_MIN_LENGTH = 40
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
@@ -128,6 +135,10 @@ def is_hollow(answer: str) -> bool:
     return not HOLLOW.sub("", answer)
 
 
+def declines(answer: str) -> bool:
+    return bool(DECLINE.search(answer))
+
+
 def _plain(text: str) -> str:
     return " ".join(CITATION.sub("", text).split()).lower()
 
@@ -193,6 +204,8 @@ async def generate(request: GenerateRequest, model: ChatModel, min_score: float 
             answer = await model.generate([*messages, {"role": "user", "content": HOLLOW_RETRY}])
         if is_hollow(answer):
             return ModelTurn(answer=NOT_FOUND_ANSWER, flags=flags)
+        if declines(answer):
+            return ModelTurn(answer=NOT_FOUND_ANSWER, flags=[*flags, "declined-by-model"])
         sources = [chunk for chunk in request.chunks if chunk.score >= min_score]
         invented = unsupported_numbers(answer, sources, request.question)
         if invented:

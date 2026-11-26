@@ -412,6 +412,25 @@ async def test_a_second_hollow_answer_falls_back_to_not_found() -> None:
     assert "hollow-answer-retried" in turn.flags
 
 
+def test_an_answer_that_says_the_sources_lack_it_is_a_refusal() -> None:
+    assert services.declines(
+        "The context does not provide information about an open vulnerability that is critical. Therefore, I could not"
+    )
+    assert services.declines("The passages don't mention the parking policy.")
+    assert services.declines("I could not find any information about that in the provided documents.")
+    assert services.declines("There is no information about cafeteria menus in the context [1].")
+    assert not services.declines("Contractors do not get production access [1].")
+    assert not services.declines("The policy does not allow Friday deploys [1].")
+
+
+async def test_a_declining_answer_becomes_the_standard_refusal_and_is_not_cached() -> None:
+    model = FakeModel(replies=["The context does not provide information about parking."])
+    turn = await services.generate(GenerateRequest("parking?", [VPN_CHUNK], allow_tools=False), model)
+    assert turn.answer == services.NOT_FOUND_ANSWER
+    assert "declined-by-model" in turn.flags
+    assert services.harness_events(turn) == ["refused-ungrounded"]
+
+
 async def test_hollow_or_not_found_answers_are_never_cached() -> None:
     from common.models import CacheStoreRequest
 

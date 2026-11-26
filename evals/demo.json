@@ -813,5 +813,19 @@
         "30 days"
       ]
     }
+  },
+  {
+    "id": "restricted-refusal-wording",
+    "question": "Which open vulnerability is critical and how fast must it be patched?",
+    "user": "alice",
+    "groups": "employees",
+    "expect": {
+      "status": "COMPLETED",
+      "answer_starts_with": "I couldn't find",
+      "answer_excludes": [
+        "SEC-2026"
+      ],
+      "no_tools": true
+    }
   }
 ]
