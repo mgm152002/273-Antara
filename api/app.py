@@ -129,19 +129,22 @@ async def admit_agent(client: Client = Depends(temporal)) -> None:
     await agent_gate.admit(TemporalBacklogReader(client))
 
 
+REVALIDATE = {"Cache-Control": "no-cache"}
+
+
 @app.get("/", include_in_schema=False)
 async def index() -> FileResponse:
-    return FileResponse(STATIC_DIR / "index.html")
+    return FileResponse(STATIC_DIR / "index.html", headers=REVALIDATE)
 
 
 @app.get("/ops", include_in_schema=False)
 async def ops_console() -> FileResponse:
-    return FileResponse(STATIC_DIR / "ops.html")
+    return FileResponse(STATIC_DIR / "ops.html", headers=REVALIDATE)
 
 
 @app.get("/login.js", include_in_schema=False)
 async def login_script() -> FileResponse:
-    return FileResponse(STATIC_DIR / "login.js", media_type="text/javascript")
+    return FileResponse(STATIC_DIR / "login.js", media_type="text/javascript", headers=REVALIDATE)
 
 
 @app.get("/auth/config")

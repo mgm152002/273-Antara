@@ -214,3 +214,9 @@ async def test_the_self_hosted_fonts_are_served_and_nothing_else_from_that_folde
     font = await client.get("/fonts/hind-400.woff2")
     assert font.status_code == 200 and font.headers["content-type"] == "font/woff2"
     assert (await client.get("/fonts/../app.py")).status_code == 404
+
+
+@pytest.mark.parametrize("path", ["/", "/ops", "/login.js"])
+async def test_pages_are_revalidated_so_a_deploy_never_leaves_stale_ones(client: httpx.AsyncClient, path: str) -> None:
+    response = await client.get(path)
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-cache"
