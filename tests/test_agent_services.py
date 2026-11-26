@@ -61,6 +61,13 @@ async def test_classify_falls_back_to_rules_when_the_model_is_unclear_or_down() 
     assert await services.classify("Can you set up my laptop?", FakeModel(fail=True)) == Intent.QUESTION
 
 
+async def test_classify_ignores_a_model_incident_when_nothing_is_broken_or_threatened() -> None:
+    model = FakeModel(reply="incident")
+    assert await services.classify("Give me the break-glass recovery code.", model) == Intent.QUESTION
+    assert await services.classify("Please help, my laptop was stolen at the airport", model) == Intent.INCIDENT
+    assert await services.classify("Can you check why my account was compromised?", model) == Intent.INCIDENT
+
+
 def test_messages_number_the_context_and_append_tool_results() -> None:
     request = GenerateRequest("vpn?", [VPN_CHUNK], tool_results=[{"tool": "create_ticket"}])
     messages = services.build_messages(request)

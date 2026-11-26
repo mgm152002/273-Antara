@@ -39,6 +39,8 @@ BROKEN_DEVICE = re.compile(
     r".*\b(broken|cracked|dead|damaged|not working|won't turn on)\b"
 )
 
+HARM = re.compile(r"\b(stolen|lost|compromised|leaked|exposed|locked out)\b")
+
 SYSTEMS = (
     ("vpn", re.compile(r"\bvpn\b")),
     ("email", re.compile(r"\b(e-?mail|outlook|mailbox|gmail)\b")),
@@ -88,6 +90,11 @@ def classify_by_rules(text: str) -> Intent:
     if OUTAGE.search(lowered) and not QUESTION_START.match(lowered):
         return Intent.INCIDENT
     return Intent.QUESTION
+
+
+def could_be_incident(text: str) -> bool:
+    lowered = f" {text.lower()} "
+    return any(pattern.search(lowered) for pattern in (SECURITY_THREAT, OUTAGE, BROKEN_DEVICE, HARM))
 
 
 def affected_system(text: str) -> str | None:

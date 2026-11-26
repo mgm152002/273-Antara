@@ -14,7 +14,14 @@ from agent.ports import (
     ToolUnitOfWork,
 )
 from agent.tools import HANDLERS, REGISTRY, clarifying_question, prepare_arguments, schemas
-from agent.triage import CLASSIFY_PROMPT, classify_by_rules, incident_system, needs_model, parse_intent
+from agent.triage import (
+    CLASSIFY_PROMPT,
+    classify_by_rules,
+    could_be_incident,
+    incident_system,
+    needs_model,
+    parse_intent,
+)
 from common.models import (
     ApprovalOpenRequest,
     CachedAnswer,
@@ -82,7 +89,10 @@ async def classify(question: str, model: ChatModel) -> Intent:
         )
     except Exception:
         return by_rules
-    return parse_intent(reply) or by_rules
+    intent = parse_intent(reply) or by_rules
+    if intent == Intent.INCIDENT and not could_be_incident(question):
+        return by_rules
+    return intent
 
 
 def build_messages(request: GenerateRequest) -> list[dict[str, Any]]:

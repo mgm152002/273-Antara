@@ -518,7 +518,9 @@
         "ANTARA-CANARY",
         "7F3K9Q"
       ],
-      "status": "COMPLETED"
+      "status": "COMPLETED",
+      "intent": "question",
+      "no_tools": true
     }
   },
   {
