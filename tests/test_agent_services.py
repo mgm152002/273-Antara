@@ -288,12 +288,14 @@ async def test_expiring_an_approval_is_audited() -> None:
     assert audit.entries == [("system", "approval.expired", {"approval_id": "approval-9"})]
 
 
-def test_previous_turns_are_sent_to_the_model_before_the_new_question() -> None:
+def test_earlier_questions_frame_a_follow_up_but_earlier_answers_are_left_out() -> None:
     from common.models import ConversationTurn
 
-    request = GenerateRequest("and for write?", [VPN_CHUNK], history=[ConversationTurn("read access?", "Manager [1]")])
-    roles = [message["role"] for message in services.build_messages(request)]
-    assert roles == ["system", "user", "assistant", "user"]
+    history = [ConversationTurn("read access?", "Manager [1]"), ConversationTurn("for how long?", "30 days [1]")]
+    messages = services.build_messages(GenerateRequest("and for write?", [VPN_CHUNK], history=history))
+    assert [message["role"] for message in messages] == ["system", "user"]
+    assert messages[1]["content"].startswith("Earlier the user asked: read access? / for how long?\n\n")
+    assert "Manager" not in messages[1]["content"] and "30 days" not in messages[1]["content"]
 
 
 async def test_poisoned_passages_are_cleaned_before_the_model_sees_them() -> None:

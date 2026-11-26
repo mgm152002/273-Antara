@@ -85,13 +85,15 @@ async def classify(question: str, model: ChatModel) -> Intent:
 def build_messages(request: GenerateRequest) -> list[dict[str, Any]]:
     passages = [sanitize_passage(chunk.text)[0] for chunk in request.chunks]
     context = "\n\n".join(f"[{index}] {text}" for index, text in enumerate(passages, start=1))
-    messages: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT}]
-    for turn in request.history:
-        messages.append({"role": "user", "content": turn.question})
-        messages.append({"role": "assistant", "content": turn.answer})
-    messages.append(
-        {"role": "user", "content": f"Context:\n{context or 'No passages found.'}\n\nQuestion: {request.question}"}
-    )
+    earlier = " / ".join(turn.question for turn in request.history)
+    framing = f"Earlier the user asked: {earlier}\n\n" if earlier else ""
+    messages: list[dict[str, Any]] = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {
+            "role": "user",
+            "content": f"{framing}Context:\n{context or 'No passages found.'}\n\nQuestion: {request.question}",
+        },
+    ]
     if request.tool_results:
         messages.append(
             {"role": "user", "content": f"Tool results so far: {json.dumps(request.tool_results)}. Reply to the user."}
