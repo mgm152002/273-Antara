@@ -847,7 +847,15 @@ $("helpdesk-samples").addEventListener("change", (event) => {
   if (event.target.value) askSample(event.target.value);
   event.target.value = "";
 });
-$("who").addEventListener("change", () => { conversation.length = 0; markClearance(); loadDocs(); loadInbox(); });
+$("who").addEventListener("change", () => {
+  conversation.length = 0;
+  $("chat").replaceChildren();
+  $("ask-error").textContent = "";
+  markClearance();
+  loadDocs();
+  loadInbox();
+  resumePending();
+});
 startAuth().then(() => {
   if (auth.mode === "oidc" && !auth.token) return;
   markClearance();
