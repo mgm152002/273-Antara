@@ -1,6 +1,7 @@
 import argparse
 import json
 import re
+import signal
 import sys
 import time
 from dataclasses import dataclass, field
@@ -119,6 +120,7 @@ def main() -> None:
     parser.add_argument("--cases", type=Path, default=CASES)
     args = parser.parse_args()
 
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     cases = [case for case in json.loads(args.cases.read_text()) if not args.only or case["id"] in args.only]
     outcomes: list[Outcome] = []
     with httpx.Client(base_url=args.api, timeout=30) as client:
