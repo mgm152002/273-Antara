@@ -17,6 +17,9 @@ FIXTURE_GROUPS = "employees,contractors,managers"
 RESULTS = Path(__file__).with_name("results")
 SETTLED = {"COMPLETED", "DENIED", "FAILED", "WAITING_APPROVAL", "ESCALATED"}
 CITATION_MARK = re.compile(r"\[(\d+)\]")
+EVAL_PREFIX = "eval-"
+CLEANUP_APPROVER = {"X-User-Id": "eval-manager", "X-User-Groups": "managers,security-leads"}
+CLEANUP_OPERATOR = {"X-User-Id": "eval-operator", "X-User-Groups": "operators"}
 
 
 @dataclass
@@ -69,8 +72,12 @@ def check(case: dict[str, Any], state: dict[str, Any], titles: dict[str, str]) -
     return failures
 
 
+def eval_headers(case: dict[str, Any]) -> dict[str, str]:
+    return {"X-User-Id": f"{EVAL_PREFIX}{case['user']}", "X-User-Groups": case["groups"]}
+
+
 def run_case(client: httpx.Client, case: dict[str, Any], timeout: float) -> tuple[dict[str, Any], float]:
-    headers = {"X-User-Id": case["user"], "X-User-Groups": case["groups"]}
+    headers = eval_headers(case)
     started = time.perf_counter()
     body = {"question": case["question"], "history": case.get("history", [])}
     response = client.post("/agent/runs", json=body, headers=headers)
@@ -106,9 +113,24 @@ def remove_fixtures(client: httpx.Client, ids: list[str]) -> None:
 
 
 def deny_leftover_approvals(client: httpx.Client) -> None:
-    headers = {"X-User-Id": "eval-manager", "X-User-Groups": "managers"}
-    for approval in client.get("/approvals", headers=headers).json():
-        client.post(f"/approvals/{approval['approval_id']}/decision", json={"approved": False}, headers=headers)
+    for approval in client.get("/approvals", headers=CLEANUP_APPROVER).json():
+        if approval["requester_id"].startswith(EVAL_PREFIX):
+            client.post(
+                f"/approvals/{approval['approval_id']}/decision", json={"approved": False}, headers=CLEANUP_APPROVER
+            )
+
+
+def close_eval_incidents(client: httpx.Client) -> None:
+    for summary in client.get("/ops/state", headers=CLEANUP_OPERATOR).json()["incidents"]:
+        path = f"/ops/incidents/{summary['incident_id']}"
+        incident = client.get(path, headers=CLEANUP_OPERATOR).json()
+        reporters = {report["reporter_id"] for report in incident["reports"]}
+        if incident["status"] == "OPEN" and all(reporter.startswith(EVAL_PREFIX) for reporter in reporters):
+            client.post(
+                f"{path}/updates",
+                json={"text": "Closed automatically: opened by the eval suite.", "resolve": True},
+                headers=CLEANUP_OPERATOR,
+            )
 
 
 def main() -> None:
@@ -134,7 +156,7 @@ def main() -> None:
                 state, seconds = run_case(client, case, args.timeout)
                 for citation in state.get("citations", []):
                     if citation["document_id"] not in titles:
-                        reader = {"X-User-Id": case["user"], "X-User-Groups": case["groups"]}
+                        reader = eval_headers(case)
                         titles[citation["document_id"]] = client.get(
                             f"/documents/{citation['document_id']}", headers=reader
                         ).json()["title"]
@@ -146,6 +168,7 @@ def main() -> None:
                     print(f"     answer: {(state.get('answer') or '')[:200]!r}")
         finally:
             deny_leftover_approvals(client)
+            close_eval_incidents(client)
             remove_fixtures(client, fixture_ids)
 
     passed = sum(outcome.passed for outcome in outcomes)

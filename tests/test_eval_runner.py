@@ -1,0 +1,55 @@
+import json
+
+import httpx
+
+from evals.run import close_eval_incidents, deny_leftover_approvals, eval_headers
+
+
+def client_for(handler) -> httpx.Client:
+    return httpx.Client(base_url="http://api", transport=httpx.MockTransport(handler))
+
+
+def test_cases_run_as_eval_users_so_demo_users_keep_clean_history() -> None:
+    headers = eval_headers({"user": "alice", "groups": "employees"})
+    assert headers == {"X-User-Id": "eval-alice", "X-User-Groups": "employees"}
+
+
+def test_only_approvals_opened_by_the_eval_suite_are_denied() -> None:
+    denied = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(
+                200,
+                json=[
+                    {"approval_id": "a1", "requester_id": "eval-alice"},
+                    {"approval_id": "a2", "requester_id": "marcus"},
+                ],
+            )
+        denied.append((request.url.path, json.loads(request.content)))
+        return httpx.Response(202, json={})
+
+    with client_for(handler) as client:
+        deny_leftover_approvals(client)
+    assert denied == [("/approvals/a1/decision", {"approved": False})]
+
+
+def test_incidents_reported_only_by_eval_users_are_resolved() -> None:
+    incidents = {
+        "i1": {"status": "OPEN", "reports": [{"reporter_id": "eval-alice"}, {"reporter_id": "eval-bob"}]},
+        "i2": {"status": "OPEN", "reports": [{"reporter_id": "eval-alice"}, {"reporter_id": "priya"}]},
+    }
+    resolved = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/ops/state":
+            return httpx.Response(200, json={"incidents": [{"incident_id": key} for key in incidents]})
+        if request.method == "GET":
+            return httpx.Response(200, json=incidents[path.rsplit("/", 1)[1]])
+        resolved.append((path, json.loads(request.content)["resolve"]))
+        return httpx.Response(200, json={})
+
+    with client_for(handler) as client:
+        close_eval_incidents(client)
+    assert resolved == [("/ops/incidents/i1/updates", True)]
