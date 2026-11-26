@@ -1,5 +1,6 @@
 import asyncio
 import socket
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -40,6 +41,10 @@ class OutageRequest(BaseModel):
 
 class GpuLaneRequest(BaseModel):
     down: bool
+
+
+class EgressWindowRequest(BaseModel):
+    open: bool
 
 
 class EgressRequest(BaseModel):
@@ -193,8 +198,32 @@ async def egress_check(
 
 
 @router.get("/egress-policy", dependencies=[Depends(operator)])
-async def egress_policy() -> dict[str, Any]:
-    return services.explain_egress_policies(await _act(cluster().network_policies()))
+async def egress_policy(ops: PostgresOpsStore = Depends(store)) -> dict[str, Any]:
+    items = await _act(cluster().network_policies())
+    if services.egress_window_expired(items, datetime.now(UTC)):
+        await services.seal_egress_window(cluster(), ops, "auto-seal")
+        items = await _act(cluster().network_policies())
+    return services.explain_egress_policies(items)
+
+
+async def _seal_later(ops: PostgresOpsStore) -> None:
+    await asyncio.sleep(services.EGRESS_WINDOW_SECONDS)
+    items = await cluster().network_policies()
+    if services.egress_window_expired(items, datetime.now(UTC)):
+        await services.seal_egress_window(cluster(), ops, "auto-seal")
+
+
+@router.post("/chaos/egress-window", status_code=202)
+async def egress_window(
+    body: EgressWindowRequest, user: UserContext = Depends(chaos_operator), ops: PostgresOpsStore = Depends(store)
+) -> dict[str, Any]:
+    if not body.open:
+        return await _act(services.seal_egress_window(cluster(), ops, user.user_id))
+    result = await _act(services.open_egress_window(cluster(), ops, user.user_id, datetime.now(UTC)))
+    task = asyncio.create_task(_seal_later(ops))
+    background.add(task)
+    task.add_done_callback(background.discard)
+    return result
 
 
 def _incident_errors(error: Exception) -> HTTPException:

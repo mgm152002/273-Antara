@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -35,6 +36,7 @@ class Cluster:
             ]
         )
         self.deleted: list[str] = []
+        self.windows: list[tuple[bool, str | None]] = []
         self.paused: list[tuple[str, int | None]] = []
         self.nodes_list: list[dict[str, Any]] = [
             {"name": "server", "ready": True, "schedulable": True, "control_plane": True},
@@ -57,6 +59,9 @@ class Cluster:
 
     async def delete_pod(self, name: str) -> None:
         self.deleted.append(name)
+
+    async def set_egress_window(self, open_: bool, until: str | None) -> None:
+        self.windows.append((open_, until))
 
     async def pause_scaling(self, scaled_object: str, replicas: int | None) -> None:
         self.paused.append((scaled_object, replicas))
@@ -558,3 +563,59 @@ async def test_a_resolved_incident_takes_no_more_updates() -> None:
 async def test_updating_an_unknown_incident_is_not_found() -> None:
     with pytest.raises(services.IncidentNotFoundError):
         await services.update_incident("00000000-0000-0000-0000-000000000000", "Hi", False, Desk(), Store(), "erin")
+
+
+NOW = datetime(2026, 11, 26, 12, 0, 0, tzinfo=UTC)
+
+
+def window(rules: list[dict[str, Any]] | None, until: str | None = None) -> dict[str, Any]:
+    spec: dict[str, Any] = {"podSelector": {}, "policyTypes": ["Egress"]}
+    if rules is not None:
+        spec["egress"] = rules
+    return {
+        "name": services.EGRESS_WINDOW,
+        "created": "2026-11-18T10:00:00Z",
+        "annotations": {services.OPEN_UNTIL: until} if until else {},
+        "spec": spec,
+    }
+
+
+OPEN_RULES = [{"to": [{"ipBlock": {"cidr": "0.0.0.0/0"}}]}]
+
+
+async def test_opening_the_boundary_adds_internet_egress_for_a_minute_and_records_it() -> None:
+    cluster, store = Cluster(), Store()
+    result = await services.open_egress_window(cluster, store, "erin", NOW)
+    assert result == {"open": True, "until": "2026-11-26T12:01:00+00:00"}
+    assert cluster.windows == [(True, "2026-11-26T12:01:00+00:00")]
+    assert store.recorded == [("chaos.egress-opened", "erin", {"seconds": services.EGRESS_WINDOW_SECONDS})]
+
+
+async def test_sealing_the_boundary_removes_the_internet_rule_and_records_it() -> None:
+    cluster, store = Cluster(), Store()
+    assert await services.seal_egress_window(cluster, store, "erin") == {"open": False, "until": None}
+    assert cluster.windows == [(False, None)]
+    assert store.recorded[0][:2] == ("chaos.egress-sealed", "erin")
+
+
+@pytest.mark.parametrize(
+    ("items", "expired"),
+    [
+        ([window(OPEN_RULES, "2026-11-26T11:59:59+00:00")], True),
+        ([window(OPEN_RULES, "2026-11-26T12:00:30+00:00")], False),
+        ([window(OPEN_RULES)], False),
+        ([window(None, "2026-11-26T11:00:00+00:00")], False),
+        ([DEFAULT_DENY], False),
+    ],
+)
+def test_an_open_window_past_its_deadline_is_due_to_be_sealed(items: list[dict[str, Any]], expired: bool) -> None:
+    assert services.egress_window_expired(items, NOW) is expired
+
+
+def test_a_closed_window_is_not_listed_and_an_open_one_breaks_the_seal_with_its_deadline() -> None:
+    closed = services.explain_egress_policies([DEFAULT_DENY, window(None)])
+    assert [policy["name"] for policy in closed["policies"]] == ["default-deny"] and closed["sealed"] is True
+    assert closed["window_until"] is None
+    opened = services.explain_egress_policies([DEFAULT_DENY, window(OPEN_RULES, "2026-11-26T12:01:00+00:00")])
+    assert opened["sealed"] is False and opened["window_until"] == "2026-11-26T12:01:00+00:00"
+    assert opened["policies"][1]["name"] == services.EGRESS_WINDOW and opened["policies"][1]["opens"] is True

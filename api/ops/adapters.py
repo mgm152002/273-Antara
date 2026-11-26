@@ -10,6 +10,8 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 from temporalio.client import Client
 
+EGRESS_WINDOW = "egress-open-window"
+OPEN_UNTIL = "antara.dev/open-until"
 SERVICE_ACCOUNT = Path("/var/run/secrets/kubernetes.io/serviceaccount")
 KUBERNETES_API = "https://kubernetes.default.svc"
 PAUSE_ANNOTATION = "autoscaling.keda.sh/paused-replicas"
@@ -81,10 +83,21 @@ class KubernetesCluster:
             {
                 "name": item["metadata"]["name"],
                 "created": item["metadata"].get("creationTimestamp", ""),
+                "annotations": item["metadata"].get("annotations") or {},
                 "spec": item["spec"],
             }
             for item in items
         ]
+
+    async def set_egress_window(self, open_: bool, until: str | None) -> None:
+        rules = [{"to": [{"ipBlock": {"cidr": "0.0.0.0/0"}}]}] if open_ else None
+        async with self._client() as client:
+            response = await client.patch(
+                f"/apis/networking.k8s.io/v1/namespaces/{self._namespace}/networkpolicies/{EGRESS_WINDOW}",
+                json={"metadata": {"annotations": {OPEN_UNTIL: until}}, "spec": {"egress": rules}},
+                headers={"Content-Type": "application/merge-patch+json"},
+            )
+        response.raise_for_status()
 
     async def delete_pod(self, name: str) -> None:
         async with self._client() as client:

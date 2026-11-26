@@ -56,3 +56,12 @@ spec:
       ports:
         - {protocol: TCP, port: 443}
         - {protocol: TCP, port: 6443}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: egress-open-window
+  namespace: antara
+spec:
+  podSelector: {}
+  policyTypes: [Egress]

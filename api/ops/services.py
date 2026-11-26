@@ -3,6 +3,7 @@ import ipaddress
 import re
 import uuid
 from collections.abc import Awaitable
+from datetime import datetime, timedelta
 from typing import Any
 
 from api.ops.ports import (
@@ -212,6 +213,9 @@ OUTSIDE_SERVICES = (
 WEB_PORTS = {"http": 80, "https": 443}
 HOSTNAME = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 EVERYWHERE = "anywhere on the internet"
+EGRESS_WINDOW = "egress-open-window"
+OPEN_UNTIL = "antara.dev/open-until"
+EGRESS_WINDOW_SECONDS = 60
 CLUSTER_DNS = {"k8s-app": "kube-dns"}
 
 
@@ -304,10 +308,15 @@ def _peer(peer: dict[str, Any]) -> tuple[str, bool]:
 
 def explain_egress_policies(items: list[dict[str, Any]]) -> dict[str, Any]:
     policies = []
+    window_until = None
     for item in items:
         spec = item["spec"]
         if "Egress" not in spec.get("policyTypes", ["Egress"] if "egress" in spec else []):
             continue
+        if item["name"] == EGRESS_WINDOW:
+            if not spec.get("egress"):
+                continue
+            window_until = (item.get("annotations") or {}).get(OPEN_UNTIL)
         allows, opens = [], False
         for rule in spec.get("egress", []):
             peers = [_peer(peer) for peer in rule.get("to", [])] or [(EVERYWHERE, True)]
@@ -327,7 +336,29 @@ def explain_egress_policies(items: list[dict[str, Any]]) -> dict[str, Any]:
         "policies": policies,
         "default_deny": default_deny,
         "sealed": default_deny and not any(policy["opens"] for policy in policies),
+        "window_until": window_until,
     }
+
+
+async def open_egress_window(cluster: Cluster, store: OpsStore, actor: str, now: datetime) -> dict[str, Any]:
+    until = (now + timedelta(seconds=EGRESS_WINDOW_SECONDS)).isoformat()
+    await cluster.set_egress_window(True, until)
+    await store.record("chaos.egress-opened", actor, {"seconds": EGRESS_WINDOW_SECONDS})
+    return {"open": True, "until": until}
+
+
+async def seal_egress_window(cluster: Cluster, store: OpsStore, actor: str) -> dict[str, Any]:
+    await cluster.set_egress_window(False, None)
+    await store.record("chaos.egress-sealed", actor, {})
+    return {"open": False, "until": None}
+
+
+def egress_window_expired(items: list[dict[str, Any]], now: datetime) -> bool:
+    for item in items:
+        until = (item.get("annotations") or {}).get(OPEN_UNTIL)
+        if item["name"] == EGRESS_WINDOW and item["spec"].get("egress") and until:
+            return datetime.fromisoformat(until) <= now
+    return False
 
 
 INCIDENT_UPDATE_LENGTH = 1000
