@@ -4,24 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Antara · Operations</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Crect x='1.5' y='1.5' width='27' height='27' rx='3' fill='none' stroke='%231f5a48' stroke-width='2' stroke-dasharray='3 2.5'/%3E%3Crect x='9' y='9' width='12' height='12' rx='1.5' fill='%231f5a48'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%233442a8'/%3E%3Crect x='7.5' y='7.5' width='17' height='17' rx='6' fill='none' stroke='%23fff' stroke-width='2.6'/%3E%3Ccircle cx='16' cy='16' r='3.4' fill='%23fff'/%3E%3C/svg%3E">
 <style>
+  @font-face { font-family: "Hind"; font-weight: 400; font-display: swap; src: url("/fonts/hind-400.woff2") format("woff2"); }
+  @font-face { font-family: "Hind"; font-weight: 500; font-display: swap; src: url("/fonts/hind-500.woff2") format("woff2"); }
+  @font-face { font-family: "Hind"; font-weight: 600; font-display: swap; src: url("/fonts/hind-600.woff2") format("woff2"); }
   :root {
-    --bg: #f6f7f9; --panel: #ffffff; --ink: #0f172a; --soft: #334155; --muted: #64748b; --line: #e2e8f0; --hair: #eef2f6;
-    --accent: #1f5a48; --accent-tint: #e7f0ec; --ok: #15803d; --ok-tint: #dcfce7; --warn: #b45309; --warn-tint: #fef3c7; --bad: #b91c1c; --bad-tint: #fee2e2;
-    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    --bg: #f4f5fa; --panel: #ffffff; --ink: #1b1f3b; --soft: #3c4266; --muted: #676c8c; --line: #e2e4ef; --hair: #eceef5;
+    --accent: #3442a8; --accent-ink: #ffffff; --accent-tint: #eceefb; --ok: #1e7b55; --ok-tint: #e3f3eb; --warn: #a1600f; --warn-tint: #fbf0dd; --bad: #b8361f; --bad-tint: #fbe7e3;
+    --sans: "Hind", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
     --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #0b0f14; --panel: #11161d; --ink: #e5e7eb; --soft: #cbd5e1; --muted: #94a3b8; --line: #1f2937; --hair: #18202b;
-      --accent: #7fc4a6; --accent-tint: #12251e; --ok: #4ade80; --ok-tint: #0f2a1a; --warn: #fbbf24; --warn-tint: #2a2110; --bad: #f87171; --bad-tint: #2a1414;
+      --bg: #0e1024; --panel: #161a33; --ink: #e6e8f5; --soft: #bec2dd; --muted: #8f94b5; --line: #272c4b; --hair: #1f2341;
+      --accent: #9ba6ff; --accent-ink: #11143a; --accent-tint: #1f2550; --ok: #5ccb97; --ok-tint: #12291f; --warn: #e6b25c; --warn-tint: #2c2312; --bad: #f08a78; --bad-tint: #33181a;
     }
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html, body { background: var(--bg); }
-  body { margin: 0; color: var(--ink); font: 13px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+  body { margin: 0; color: var(--ink); font: 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
   a { color: var(--accent); text-decoration: none; }
   a:hover { text-decoration: underline; }
   select, button { font: inherit; color: inherit; }
@@ -29,7 +32,7 @@
 
   .top { background: var(--panel); border-bottom: 1px solid var(--line); }
   .top-inner { max-width: 1440px; margin: 0 auto; padding: 0 24px; height: 52px; display: flex; align-items: center; gap: 20px; }
-  .brand { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 14px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 17px; letter-spacing: -.005em; }
   .brand svg { color: var(--accent); flex: none; }
   .nav { display: flex; align-items: stretch; height: 100%; gap: 4px; margin-left: 8px; margin-right: auto; }
   .nav a { display: flex; align-items: center; padding: 0 10px; color: var(--muted); font-weight: 500; border-bottom: 2px solid transparent; }
@@ -61,7 +64,7 @@
   @media (max-width: 640px) { .health { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .stat { padding: 14px 16px; border-right: 1px solid var(--hair); min-width: 0; }
   .stat:last-child { border-right: 0; }
-  .stat .name { font-size: 11px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  .stat .name { font-size: 12.5px; font-weight: 500; color: var(--muted); }
   .stat .value { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 4px; display: flex; align-items: center; gap: 8px; letter-spacing: -.01em; }
   .stat .hint { font-size: 12px; color: var(--muted); margin-top: 2px; }
   .stat.warn .value { color: var(--warn); }
@@ -106,7 +109,7 @@
 
   .table-wrap { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; }
-  th { text-align: left; font-size: 11px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; background: var(--bg); }
+  th { text-align: left; font-size: 12.5px; font-weight: 500; color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; background: var(--bg); }
   td { padding: 9px 10px; border-bottom: 1px solid var(--hair); vertical-align: middle; }
   tbody tr:hover td { background: var(--bg); }
   tr:last-child td { border-bottom: 0; }
@@ -162,7 +165,7 @@
   .empty { padding: 14px 16px; color: var(--muted); font-size: 12.5px; }
   .incident { display: flex; justify-content: space-between; gap: 12px; padding: 9px 16px; border-bottom: 1px solid var(--hair); font-size: 12.5px; }
   .incident:last-child { border-bottom: 0; }
-  .incident b { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; margin-right: 8px; padding: 1px 6px; border-radius: 4px; background: var(--warn-tint); color: var(--warn); }
+  .incident b { font-size: 12px; font-weight: 600; margin-right: 8px; padding: 1px 6px; border-radius: 4px; background: var(--warn-tint); color: var(--warn); }
 
   .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); }
   .legend span { display: inline-flex; align-items: center; gap: 6px; }
@@ -170,7 +173,7 @@
   .map { display: grid; grid-template-columns: minmax(150px, 1fr) 28px minmax(190px, 1.2fr) 28px minmax(220px, 1.6fr) 28px minmax(200px, 1.3fr); padding: 16px; gap: 0; align-items: stretch; }
   @media (max-width: 1100px) { .map { grid-template-columns: minmax(0, 1fr); gap: 10px; } .lane { display: none; } }
   .col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-  .col > .label { font-size: 11px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+  .col > .label { font-size: 12.5px; font-weight: 500; color: var(--muted); margin-bottom: 2px; }
   .lane { position: relative; }
   .lane::before { content: ""; position: absolute; left: 6px; right: 6px; top: 64px; border-top: 2px dashed var(--line); }
   .lane::after { content: "›"; position: absolute; right: 2px; top: 64px; transform: translateY(-55%); color: var(--muted); font-size: 16px; }
@@ -233,14 +236,14 @@
   .podrow .divider { width: 1px; height: 12px; background: var(--line); margin: 0 2px; }
   .metrics { display: flex; gap: 16px; font-size: 11.5px; color: var(--muted); }
   .metrics b { color: var(--ink); font-weight: 600; margin-left: 4px; font-variant-numeric: tabular-nums; }
-  #chaos .group { padding: 12px 16px 4px; font-size: 11px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  #chaos .group { padding: 12px 16px 4px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
   .queues { display: grid; gap: 4px; }
   .q { display: grid; grid-template-columns: 74px minmax(0, 1fr) 28px; gap: 6px; align-items: center; font: 11px/1.3 var(--mono); color: var(--soft); }
   .q .bar { height: 5px; background: var(--hair); border-radius: 3px; overflow: hidden; }
   .q .bar span { display: block; height: 100%; background: var(--accent); transition: width .4s; }
   .q .num { text-align: right; }
   .obs { grid-column: 1 / -1; display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); align-items: center; }
-  .obs > .label { font-size: 11px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
+  .obs > .label { font-size: 12.5px; font-weight: 500; color: var(--muted); margin-right: 4px; }
   .chipnode { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px 3px 6px; font: 500 11.5px/1.3 var(--mono); }
   @media (prefers-reduced-motion: reduce) { .pod, .pod.starting, .lane.active::before { animation: none; } }
 </style>
@@ -249,7 +252,7 @@
 <header class="top">
   <div class="top-inner">
     <div class="brand">
-      <svg width="20" height="20" viewBox="0 0 30 30" aria-hidden="true"><rect x="1.5" y="1.5" width="27" height="27" rx="3" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2.5"/><rect x="9" y="9" width="12" height="12" rx="1.5" fill="currentColor"/></svg>
+      <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="9" fill="none" stroke="currentColor" stroke-width="3.2"/><circle cx="16" cy="16" r="5" fill="currentColor"/></svg>
       Antara
     </div>
     <nav class="nav"><a href="/">Helpdesk</a><a href="/ops" class="current">Operations</a></nav>
