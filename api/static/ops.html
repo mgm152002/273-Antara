@@ -753,9 +753,11 @@ function renderTry(check, browser) {
     el("dt", {}, "Inside the cluster"),
     el("dd", {}, inside, el("small", {}, `${result.host}${result.address ? ` → ${result.address}` : ""} · ${result.detail} · pod ${check.origin.pod}`)),
     el("dt", {}, "Your browser"),
-    el("dd", {}, outside, el("small", {}, browser.ok
-      ? "The site is up and your network reaches it, so only the cluster is blocking it."
-      : "Your browser could not reach it, so this result proves nothing. Try another site."))));
+    el("dd", {}, outside, el("small", {}, result.reachable
+      ? (browser.ok ? "Both reached it: the boundary is open right now." : "The cluster reached it even though your browser could not.")
+      : browser.ok
+        ? "The site is up and your network reaches it, so only the cluster is blocking it."
+        : "Your browser could not reach it, so this result proves nothing. Try another site."))));
 }
 
 const ghosts = new Map();
