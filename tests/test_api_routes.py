@@ -1,5 +1,6 @@
 import httpx
 import pytest
+from temporalio.exceptions import WorkflowAlreadyStartedError
 from temporalio.service import RPCError, RPCStatusCode
 
 from api import app as api_app
@@ -43,6 +44,8 @@ class Temporal:
         self.runs = {"agent-dave": AgentRunState(status="COMPLETED", answer="key [redacted]", requester_id="dave")}
 
     async def start_workflow(self, workflow: str, arg: object, id: str, task_queue: str) -> None:
+        if id in self.started:
+            raise WorkflowAlreadyStartedError(id, workflow)
         self.started.append(id)
 
     def get_workflow_handle(self, run_id: str, result_type: type | None = None) -> Handle:
@@ -198,3 +201,10 @@ async def test_the_document_list_marks_what_each_user_may_delete(client: httpx.A
     assert [(d["document_id"], d["can_delete"]) for d in listed] == [("handbook", True)]
     listed = (await client.get("/documents", headers=DAVE)).json()
     assert sorted((d["document_id"], d["can_delete"]) for d in listed) == [("handbook", True), ("secret", True)]
+
+
+async def test_deleting_a_document_twice_is_accepted_both_times(client: httpx.AsyncClient, temporal: Temporal) -> None:
+    first = await client.delete("/documents/handbook", headers=ALICE)
+    second = await client.delete("/documents/handbook", headers=ALICE)
+    assert (first.status_code, second.status_code) == (202, 202)
+    assert temporal.started == ["delete-handbook"]

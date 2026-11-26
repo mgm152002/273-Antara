@@ -1,7 +1,7 @@
 import asyncio
 import uuid
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated
@@ -13,6 +13,7 @@ from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from prometheus_client import make_asgi_app
 from pydantic import BaseModel, Field
 from temporalio.client import Client
+from temporalio.exceptions import WorkflowAlreadyStartedError
 
 from api import services
 from api.admission import BacklogGate, InflightLimit, LoadGate, Overloaded
@@ -256,7 +257,8 @@ async def delete_document(
     except services.ForbiddenError as error:
         raise HTTPException(status_code=403, detail=str(error)) from error
     workflow_id = f"delete-{document_id}"
-    await client.start_workflow(Workflows.DELETE_DOCUMENT, document_id, id=workflow_id, task_queue=INGEST_CPU)
+    with suppress(WorkflowAlreadyStartedError):
+        await client.start_workflow(Workflows.DELETE_DOCUMENT, document_id, id=workflow_id, task_queue=INGEST_CPU)
     return {"document_id": document_id, "workflow_id": workflow_id}
 
 
