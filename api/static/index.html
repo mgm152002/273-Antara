@@ -211,7 +211,7 @@
     <div id="chat" class="chat"></div>
     <div class="chat-empty"><svg width="64" height="64" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="16" cy="16" r="5" fill="currentColor"/></svg><h1>Ask Antara about IT and security</h1><p>Answers come only from company documents you are allowed to read, and nothing you type leaves the company network.</p></div>
     <form id="ask" class="composer">
-      <input id="question" type="text" placeholder="Ask a question, request access, or report an issue" autocomplete="off" aria-label="Question">
+      <input id="question" type="text" placeholder="Ask a question, request access, or report an issue" data-short="Ask, request access or report" autocomplete="off" aria-label="Question">
       <button type="submit">Send</button>
     </form>
     <div id="ask-error" class="error"></div>
@@ -881,6 +881,15 @@ function markClearance() {
     button.title = allowed ? "Available to your groups" : "Restricted for your groups";
   }
 }
+
+const NARROW = window.matchMedia("(max-width: 560px)");
+function fitPlaceholder() {
+  const field = $("question");
+  field.dataset.long ??= field.placeholder;
+  field.placeholder = NARROW.matches ? field.dataset.short : field.dataset.long;
+}
+fitPlaceholder();
+NARROW.addEventListener("change", fitPlaceholder);
 
 function askSample(question) {
   $("question").value = question;
