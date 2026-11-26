@@ -426,3 +426,29 @@ async def test_numbers_from_weakly_related_passages_do_not_count() -> None:
     turn = await services.generate(request, model, 0.6)
     assert turn.answer == "Change it every 180 days [1]."
     assert "unsupported-number-retried" in turn.flags
+
+
+POLICY_CHUNK = ChunkResult(
+    "doc-pw",
+    "ver-pw",
+    "chunk-1",
+    "# Password Policy\n\nPasswords must be at least 14 characters long.\n\nStandard accounts rotate every 180 days.",
+    1,
+    0.75,
+)
+
+
+def test_an_answer_that_only_copies_a_passage_is_detected() -> None:
+    copied = "[1] # Password Policy\n\nPasswords must be at least 14 characters long."
+    assert services.is_copied(copied, [POLICY_CHUNK])
+    assert not services.is_copied("Standard accounts rotate every 180 days [1].", [POLICY_CHUNK])
+    assert not services.is_copied("Yes [1].", [POLICY_CHUNK])
+
+
+async def test_a_copied_passage_is_asked_again_as_a_real_answer() -> None:
+    copied = "[1] # Password Policy\n\nPasswords must be at least 14 characters long."
+    model = FakeModel(replies=[copied, "Standard accounts rotate every 180 days [1]."])
+    turn = await services.generate(GenerateRequest("how often?", [POLICY_CHUNK], allow_tools=False), model)
+    assert turn.answer == "Standard accounts rotate every 180 days [1]."
+    assert turn.flags == ["copied-passage-retried"]
+    assert model.chat_calls[1][-1] == {"role": "user", "content": services.HOLLOW_RETRY}

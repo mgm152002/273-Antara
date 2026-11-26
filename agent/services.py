@@ -49,6 +49,7 @@ NOT_FOUND_ANSWER = "I couldn't find that in company documents. Try rephrasing, o
 HOLLOW_RETRY = "Answer the question in one or two full sentences using the passages, then cite them like [1]."
 HOLLOW = re.compile(r"\[\d+\]|[\s.,;:!?-]")
 CITATION = re.compile(r"\[\d+\]")
+COPIED_MIN_LENGTH = 40
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 UNVERIFIED_ANSWER = (
     "I found a relevant document, but I couldn't confirm the exact figures in it. Please check the sources below."
@@ -117,6 +118,15 @@ def is_hollow(answer: str) -> bool:
     return not HOLLOW.sub("", answer)
 
 
+def _plain(text: str) -> str:
+    return " ".join(CITATION.sub("", text).split()).lower()
+
+
+def is_copied(answer: str, chunks: list[ChunkResult]) -> bool:
+    plain = _plain(answer)
+    return len(plain) >= COPIED_MIN_LENGTH and any(plain in _plain(chunk.text) for chunk in chunks)
+
+
 def _numbers(text: str) -> list[str]:
     return [number.replace(",", "") for number in NUMBER.findall(CITATION.sub("", text))]
 
@@ -168,8 +178,8 @@ async def generate(request: GenerateRequest, model: ChatModel, min_score: float 
     messages = build_messages(request)
     if not request.allow_tools:
         answer = await model.generate(messages)
-        if is_hollow(answer):
-            flags = [*flags, "hollow-answer-retried"]
+        if is_hollow(answer) or is_copied(answer, request.chunks):
+            flags = [*flags, "hollow-answer-retried" if is_hollow(answer) else "copied-passage-retried"]
             answer = await model.generate([*messages, {"role": "user", "content": HOLLOW_RETRY}])
         if is_hollow(answer):
             return ModelTurn(answer=NOT_FOUND_ANSWER, flags=flags)
