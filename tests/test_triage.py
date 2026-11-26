@@ -22,6 +22,14 @@ def test_model_is_only_asked_about_ambiguous_requests() -> None:
     assert needs_model("Can you set up my laptop encryption?", Intent.QUESTION) is True
 
 
+def test_access_requests_with_a_role_are_actions_without_asking_the_model() -> None:
+    assert classify_by_rules("I need read access to the billing database") == Intent.ACTION
+    assert classify_by_rules("I want admin access to Jenkins for the release") == Intent.ACTION
+    assert classify_by_rules("Requesting write access to the prod DB") == Intent.ACTION
+    assert classify_by_rules("Who must approve write access to production databases?") == Intent.QUESTION
+    assert classify_by_rules("Do I need read access approval for staging?") == Intent.QUESTION
+
+
 def test_requests_are_narrowed_to_the_matching_tool() -> None:
     assert tools_for("I need read access to the production database") == ["request_access"]
     assert tools_for("What is the status of my ticket 42?") == ["get_ticket_status"]

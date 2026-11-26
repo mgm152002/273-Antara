@@ -15,6 +15,10 @@ ACTION_PHRASES = (
     "status of my ticket",
 )
 
+ACCESS_REQUEST = re.compile(
+    r"^\s*(i need|i want|i'd like|i would like|requesting|please grant me|please give me)\b[^.?!]{0,40}\baccess\b"
+)
+
 SECURITY_THREAT = re.compile(
     r"phishing|suspicious (email|link|message|attachment)|\bhacked\b|\bbreach\b|malware|ransomware|\bvirus\b"
 )
@@ -84,6 +88,8 @@ CLASSIFY_PROMPT = (
 def classify_by_rules(text: str) -> Intent:
     lowered = f" {text.lower()} "
     if any(phrase in lowered for phrase in ACTION_PHRASES) or BROKEN_DEVICE.search(lowered):
+        return Intent.ACTION
+    if ACCESS_REQUEST.search(text.lower()):
         return Intent.ACTION
     if SECURITY_THREAT.search(lowered) and not QUESTION_START.match(lowered):
         return Intent.INCIDENT
