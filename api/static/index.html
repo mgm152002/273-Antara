@@ -292,10 +292,6 @@
       <div class="panel-head"><h2>Pending approvals</h2></div>
       <div id="inbox"></div>
     </section>
-    <section class="panel" id="mine-section" hidden>
-      <div class="panel-head"><h2>Your incidents</h2></div>
-      <div id="mine"></div>
-    </section>
     <section class="panel">
       <div class="panel-head"><h2>Documents</h2><span class="count" id="doc-count"></span></div>
       <div id="docs"></div>
@@ -844,7 +840,6 @@ async function loadInbox() {
             method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ approved }),
           });
           loadInbox();
-  loadMine();
         } catch (error) {
           problem.textContent = error.message;
           approve.disabled = deny.disabled = false;
@@ -863,35 +858,6 @@ async function loadInbox() {
     }));
   } catch (error) {
     box.replaceChildren(el("div", { class: "error" }, error.message));
-  }
-}
-
-function since(iso) {
-  const seconds = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
-  if (seconds < 90) return "just now";
-  if (seconds < 5400) return `${Math.round(seconds / 60)} min ago`;
-  if (seconds < 129600) return `${Math.round(seconds / 3600)} h ago`;
-  return `${Math.round(seconds / 86400)} days ago`;
-}
-
-async function loadMine() {
-  try {
-    const items = await api("/incidents/mine");
-    $("mine-section").hidden = !items.length;
-    $("mine").replaceChildren(...items.map((item) => {
-      const resolved = item.status !== "OPEN";
-      const latest = item.latest
-        ? el("div", { class: "why" }, `${item.latest.kind === "resolved" ? "Resolved" : "Service desk"}: ${item.latest.text}`, el("small", {}, ` · ${since(item.latest.at)}`))
-        : el("div", { class: "why" }, "Waiting for the service desk to respond.");
-      return el("div", { class: "inbox-item" },
-        el("div", { class: "who" }, item.title),
-        latest,
-        el("div", { class: "meta" },
-          el("span", { class: `chip ${resolved ? "good" : "warn"}` }, resolved ? "resolved" : "open"),
-          el("span", { class: "chip" }, `${item.reporters} ${item.reporters === 1 ? "report" : "reports"}`)));
-    }));
-  } catch {
-    $("mine-section").hidden = true;
   }
 }
 
@@ -935,7 +901,6 @@ $("who").addEventListener("change", () => {
   markClearance();
   loadDocs();
   loadInbox();
-  loadMine();
   resumePending();
 });
 startAuth().then(() => {
@@ -943,9 +908,8 @@ startAuth().then(() => {
   markClearance();
   loadDocs();
   loadInbox();
-  loadMine();
   resumePending();
-  setInterval(() => { loadDocs(); loadInbox(); loadMine(); }, 5000);
+  setInterval(() => { loadDocs(); loadInbox(); }, 5000);
 });
 </script>
 </body>
