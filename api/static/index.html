@@ -608,6 +608,8 @@ function summarize(grid, verdict) {
 const UNAVAILABLE_AFTER_MS = 5000;
 const FAST_POLLS = 40;
 const PENDING_KEY = "antara.pending";
+const SESSION_KEY = "antara.session";
+const SESSION_RUNS = 20;
 const PENDING_TTL_MS = 24 * 3600 * 1000;
 
 function duration(since) {
@@ -671,10 +673,30 @@ function forgetRun(runId) {
   savePending(pendingRuns().filter((run) => run.run_id !== runId));
 }
 
+function sessionRuns() {
+  try {
+    const runs = JSON.parse(sessionStorage.getItem(SESSION_KEY) || "[]");
+    return Array.isArray(runs) ? runs : [];
+  } catch (_) { return []; }
+}
+
+function saveSessionRuns(runs) {
+  try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(runs.slice(-SESSION_RUNS * 5))); } catch (_) {}
+}
+
+function rememberRun(run) {
+  saveSessionRuns([...sessionRuns().filter((item) => item.run_id !== run.run_id), run]);
+}
+
+function dropSessionRun(runId) {
+  saveSessionRuns(sessionRuns().filter((run) => run.run_id !== runId));
+}
+
 async function follow(run, bot) {
   bot.askedAt = run.asked;
   const final = await poll(run.run_id, bot, run.trace_id);
   forgetRun(run.run_id);
+  if (final === null && run.restored) { dropSessionRun(run.run_id); bot.question?.remove(); bot.remove(); return; }
   if (final === null) { bot.body.replaceChildren(el("div", { class: "answer" }, "This question is no longer available.")); return; }
   if (final && final.answer) conversation.push({ question: run.question, answer: final.answer });
   if (final) showReceipt(bot, final, run.trace_id);
@@ -682,12 +704,17 @@ async function follow(run, bot) {
 
 function resumePending() {
   const { user } = identity();
-  for (const run of pendingRuns().filter((item) => item.user === user)) {
-    $("chat").append(el("div", { class: "msg user" }, run.question));
+  const byId = new Map();
+  for (const run of [...sessionRuns(), ...pendingRuns()].filter((item) => item.user === user)) byId.set(run.run_id, run);
+  const runs = [...byId.values()].sort((a, b) => a.asked - b.asked).slice(-SESSION_RUNS);
+  for (const run of runs) {
+    const question = el("div", { class: "msg user" }, run.question);
     const bot = botShell();
-    $("chat").append(bot);
-    follow(run, bot);
+    bot.question = question;
+    $("chat").append(question, bot);
+    follow({ ...run, restored: true }, bot);
   }
+  $("chat").scrollTop = $("chat").scrollHeight;
 }
 
 $("ask").addEventListener("submit", async (event) => {
@@ -709,6 +736,7 @@ $("ask").addEventListener("submit", async (event) => {
     });
     const run = { run_id, trace_id, question, user: identity().user, asked: Date.now() };
     savePending([...pendingRuns(), run]);
+    rememberRun(run);
     await follow(run, bot);
   } catch (error) {
     bot.remove();
