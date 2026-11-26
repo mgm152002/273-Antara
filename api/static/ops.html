@@ -540,7 +540,7 @@ function note(kind, text, at = new Date()) {
 
 function floodSummary(responses) {
   const total = (suffix) => Object.entries(responses).filter(([key]) => key.endsWith(suffix)).reduce((sum, [, count]) => sum + count, 0);
-  return `${total("202")} accepted, ${total("429")} refused with 429`;
+  return `${total("202")} accepted, ${total("429")} asked to retry (429)`;
 }
 
 const EVENT_TEXT = {
@@ -895,10 +895,22 @@ function promise(number, name, plain, now, prove, tone = "") {
     el("td", { class: "drill" }, prove));
 }
 
+const retrySamples = [];
+const RETRY_WINDOW_MS = 60 * 1000;
+
+function retriesInLastMinute(total) {
+  const now = Date.now();
+  retrySamples.push({ at: now, total });
+  while (retrySamples.length > 1 && now - retrySamples[1].at >= RETRY_WINDOW_MS) retrySamples.shift();
+  const oldest = retrySamples[0].total;
+  return total >= oldest ? total - oldest : total;
+}
+
 function render(state) {
   const s = state.summary;
   const apiRefused = Math.round(state.metrics.rejected_429 ?? 0);
   const modelRefused = Math.round(state.metrics.model_busy_429 ?? 0);
+  const recentRetries = retriesInLastMinute(apiRefused + modelRefused);
   const verified = state.model.models?.verified;
   const modelDown = state.model.chaos || !state.model.ok || verified === false;
   const podsByApp = new Map();
@@ -914,8 +926,6 @@ function render(state) {
   $("health").replaceChildren(
     stat("Pods ready", `${s.pods_ready} / ${s.pods_total}`, "All services", s.pods_ready < s.pods_total ? "warn" : ""),
     stat("Queue backlog", s.backlog, "Tasks awaiting a worker", s.backlog > 20 ? "warn" : ""),
-    stat("API 429s", apiRefused, "Since last restart", apiRefused ? "warn" : ""),
-    stat("Gateway 429s", modelRefused, "Since last restart", modelRefused ? "warn" : ""),
     egressStat(state),
     stat("Model", verified === false ? "Unverified" : modelDown ? "Down" : "Healthy",
       state.model.chaos ? "Outage in progress" : verified === false ? `Digest mismatch: ${state.model.models.unverified.join(", ")}` : verified ? "In-cluster · digests verified" : "In-cluster",
@@ -949,8 +959,8 @@ function render(state) {
       "Load test", scaledOut ? "active" : ""),
     promise(3, "Load balancing", "Pull-based workers and two API replicas.",
       `${readyCount("api")} replica${readyCount("api") === 1 ? "" : "s"} · ${busyPods} busy`, "Load test", busyPods > 1 ? "active" : ""),
-    promise(4, "Backpressure", "HTTP 429 with Retry-After at the API and the model gateway.",
-      `${apiRefused + modelRefused} rejected`, "Load test", apiRefused || modelRefused ? "alert" : ""),
+    promise(4, "Backpressure", "When the system is busy, extra requests get HTTP 429 with Retry-After (try again shortly) instead of overloading the model. Counts the last minute.",
+      recentRetries ? `${recentRetries} asked to retry in the last minute` : "Not needed: no overload in the last minute", "Load test", recentRetries ? "active" : ""),
     promise(5, "Reliable messaging", "Approval signals are persisted and survive worker restarts.",
       `${state.counts.approvals_pending} pending`, "Access request", state.counts.approvals_pending ? "active" : ""),
     promise(6, "Retries", "Exponential backoff: fast for chat, patient for ingestion.",
