@@ -133,6 +133,10 @@
   .policies li.opens { border-color: var(--bad); }
   .policies li.opens code { color: var(--bad); }
   .policies small { display: block; color: var(--muted); font-size: 11.5px; }
+  .window-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .window-state { font-size: 12.5px; }
+  .window-state.open { color: var(--bad); font-weight: 600; }
+  .window-note { margin-top: 8px !important; color: var(--muted); font-size: 11.5px !important; }
   .proof pre { margin: 4px 0 8px; padding: 6px 9px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; }
   .proof p { font-size: 12.5px; margin: 0; }
   @media (max-width: 1000px) { .proof { grid-template-columns: 1fr; } .proof > div { border-right: 0; border-bottom: 1px solid var(--hair); } }
@@ -358,10 +362,13 @@
         </div>
         <div>
           <h3>See it fail</h3>
-          <p class="lede">This console cannot open the boundary. A cluster admin can, from a terminal:</p>
-          <pre><code>scripts/egress-window.sh open</code></pre>
-          <p>Within about 10 s the new rule appears here in red and the check above turns red by itself. Seal it again with:</p>
-          <pre><code>scripts/egress-window.sh close</code></pre>
+          <p class="lede">Open the boundary and watch the check above turn red by itself, then seal it again.</p>
+          <div class="window-actions">
+            <button class="btn danger" id="window-open" type="button">Open boundary for 60 s</button>
+            <button class="btn" id="window-seal" type="button" disabled>Seal now</button>
+          </div>
+          <p class="window-state" id="window-state">Sealed. Opening adds one rule that lets every Antara pod reach the internet.</p>
+          <p class="window-note">It seals itself after 60 s. The console can only switch this one rule; it cannot write any other. From a terminal: <code>scripts/egress-window.sh open</code> or <code>close</code>.</p>
         </div>
       </div>
     </div>
@@ -549,6 +556,8 @@ const EVENT_TEXT = {
   "chaos.flood-started": (d) => [`Flood started: ${d.documents} uploads, ${d.questions} questions`, "chaos"],
   "chaos.flood-finished": (d) => [`Flood finished: ${floodSummary(d.responses || {})}`, "info"],
   "ops.reconciler-triggered": () => ["Reconciler run requested", "info"],
+  "chaos.egress-opened": (d) => [`Boundary opened for ${d.seconds} s: every pod may reach the internet`, "chaos"],
+  "chaos.egress-sealed": () => ["Boundary sealed again", "heal"],
   "incident.updated": (d) => [`Update posted to the reporters of "${d.title}"`, "info"],
   "incident.resolved": (d) => [`Resolved incident "${d.title}"`, "heal"],
   "ops.egress-check": (d) => [d.target
@@ -681,7 +690,37 @@ function renderPerimeter(check) {
   box.replaceChildren(picture.firstElementChild, say);
 }
 
+let windowUntil = null;
+
+function renderWindow() {
+  const open = Boolean(windowUntil) || policySealed === false && $("policy-list").querySelector(".opens") !== null;
+  const left = windowUntil ? Math.max(0, Math.ceil((new Date(windowUntil).getTime() - Date.now()) / 1000)) : null;
+  $("window-open").disabled = open;
+  $("window-seal").disabled = !open;
+  $("window-state").classList.toggle("open", open);
+  $("window-state").textContent = !open
+    ? "Sealed. Opening adds one rule that lets every Antara pod reach the internet."
+    : left !== null ? `Open: seals itself in ${left} s.` : "Open: a rule lets traffic reach the internet.";
+}
+setInterval(renderWindow, 1000);
+
+async function switchWindow(open) {
+  $("window-open").disabled = $("window-seal").disabled = true;
+  try {
+    const result = await call("/ops/chaos/egress-window", { open });
+    windowUntil = result.until;
+  } catch (error) {
+    $("notice").textContent = error.message;
+  } finally {
+    policyAt = 0;
+    refresh();
+  }
+}
+$("window-open").addEventListener("click", () => switchWindow(true));
+$("window-seal").addEventListener("click", () => switchWindow(false));
+
 function renderPolicies(view) {
+  windowUntil = view.window_until;
   $("policy-when").textContent = `Read from the Kubernetes API at ${clock()}. ${view.sealed ? "Nothing here lets traffic reach the internet." : view.default_deny ? "One rule lets traffic reach the internet." : "There is no default-deny rule."}`;
   $("policy-list").replaceChildren(...[...view.policies].sort((a, b) => (a.allows.length > 0) - (b.allows.length > 0)).map((policy) => el("li", { class: policy.opens ? "opens" : "" },
     el("code", {}, policy.name), ` · ${policy.applies_to}`,
@@ -951,6 +990,7 @@ function render(state) {
     : [el("div", { class: "empty" }, "No events yet.")]));
 
   $("chaos-state").textContent = state.chaos_enabled ? "" : "Disabled in this environment";
+  document.querySelector(".window-actions").hidden = !state.chaos_enabled;
   for (const button of $("chaos").querySelectorAll("button")) {
     button.disabled = cooling.has(button) || (button.dataset.action !== "reconcile" && !state.chaos_enabled);
   }
@@ -1095,8 +1135,10 @@ let checking = false;
 let policyAt = 0;
 let policySealed = null;
 
+let recheck = false;
+
 async function runEgressCheck() {
-  if (checking) return;
+  if (checking) { recheck = true; return; }
   checking = true;
   const button = $("prove");
   button.disabled = true;
@@ -1109,6 +1151,7 @@ async function runEgressCheck() {
     checking = false;
     button.disabled = false;
     button.textContent = "Check now";
+    if (recheck) { recheck = false; runEgressCheck(); }
     refresh();
   }
 }
@@ -1120,8 +1163,9 @@ async function watchEgress(last) {
   try {
     const view = await call("/ops/egress-policy");
     renderPolicies(view);
-    if (policySealed !== null && view.sealed !== policySealed) runEgressCheck();
+    if (!last || view.sealed !== (last.blocked === last.total)) runEgressCheck();
     policySealed = view.sealed;
+    renderWindow();
   } catch (error) {
     $("policy-when").textContent = `Could not read the rules: ${error.message}`;
   }
