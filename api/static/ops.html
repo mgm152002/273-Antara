@@ -97,15 +97,23 @@
   .btn:hover { background: var(--bg); }
   .btn:disabled { opacity: .5; cursor: default; }
   .btn.danger { color: var(--bad); }
-  #probes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--line); }
-  #probes:empty { display: none; }
-  @media (max-width: 900px) { #probes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  .probe { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 9px 16px; border-right: 1px solid var(--hair); font-size: 12.5px; align-items: center; }
-  .probe code { font: 12px/1.4 var(--mono); }
-  .probe small { grid-column: 1; color: var(--muted); font-size: 11.5px; }
-  .badge, .probe .verdict { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 500; padding: 2px 8px; border-radius: 999px; white-space: nowrap; background: var(--ok-tint); color: var(--ok); }
-  .probe .verdict { grid-row: 1 / span 2; grid-column: 2; }
-  .probe .verdict.open { background: var(--bad-tint); color: var(--bad); }
+  #perimeter { display: flex; align-items: center; gap: 22px; padding: 14px 16px; border-top: 1px solid var(--line); }
+  #perimeter[hidden] { display: none; }
+  #perimeter svg { flex: none; width: 230px; height: 86px; }
+  #perimeter .globe { fill: none; stroke: var(--line); stroke-width: 1.5; }
+  #perimeter .wall { fill: none; stroke: var(--ok); stroke-width: 2.5; }
+  #perimeter .inside { fill: var(--ok-tint); }
+  #perimeter .try { stroke: var(--muted); stroke-width: 1.6; }
+  #perimeter .stop { stroke: var(--ok); stroke-width: 2.6; stroke-linecap: round; }
+  #perimeter .leak { stroke: var(--bad); stroke-width: 1.8; }
+  #perimeter .zone { fill: var(--muted); font: 10.5px var(--sans); }
+  #perimeter .say b { display: block; font-size: 19px; font-weight: 600; color: var(--ok); }
+  #perimeter .say p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; max-width: 60ch; }
+  #perimeter.open .wall, #perimeter.open .stop { stroke: var(--bad); }
+  #perimeter.open .inside { fill: var(--bad-tint); }
+  #perimeter.open .say b { color: var(--bad); }
+  @media (max-width: 600px) { #perimeter { flex-direction: column; align-items: flex-start; } }
+  .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 500; padding: 2px 8px; border-radius: 999px; white-space: nowrap; background: var(--ok-tint); color: var(--ok); }
 
   .table-wrap { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; }
@@ -261,8 +269,8 @@
     <span class="env">local · k3s</span>
     <span id="live" class="live">Connecting</span>
     <select id="who" aria-label="Signed in as">
-      <option value="erin|operators">erin · Operator</option>
-      <option value="carol|managers">carol · Manager</option>
+      <option value="erin|operators">erin · ITSM administrator</option>
+      <option value="carol|managers">carol · Change &amp; incident manager</option>
     </select>
   </div>
 </header>
@@ -281,7 +289,7 @@
       <div class="guard" title="Instructions injected into documents are stripped; secrets and requests for credentials are removed from answers."><span class="idx">04</span><b>Content filtering</b><div class="value" id="h-filtered"></div><p>Injection, secret and credential filters</p></div>
       <div class="guard" title="Tools are offered only for action requests, checked against the user's group, approved by a manager and executed once per idempotency key."><span class="idx">05</span><b>Action control</b><div class="value" id="h-actions"></div><p>Approval and idempotency</p></div>
     </div>
-    <div id="probes"></div>
+    <div id="perimeter" hidden></div>
   </section>
   <div class="grid stage">
     <section class="panel">
@@ -551,6 +559,41 @@ function egressStat(state) {
   return stat("Egress", sealed ? "Nothing goes out" : "Traffic can leave", detail, sealed ? "sealed" : "bad", true);
 }
 
+function perimeterPicture(check) {
+  const rows = Math.min(check.total, 4);
+  const lines = Array.from({ length: rows }, (_, index) => {
+    const y = 16 + index * (40 / Math.max(rows - 1, 1));
+    const out = index < check.total - check.blocked;
+    return out
+      ? `<line class="leak" x1="20" y1="${y}" x2="160" y2="${y}"/><path class="leak" d="M154 ${y - 4} L160 ${y} L154 ${y + 4}" fill="none"/>`
+      : `<line class="try" x1="20" y1="${y}" x2="92" y2="${y}"/><path class="try" d="M87 ${y - 4} L92 ${y} L87 ${y + 4}" fill="none"/><path class="stop" d="M110 ${y - 4} l8 8 M118 ${y - 4} l-8 8"/>`;
+  }).join("");
+  return `<svg viewBox="0 0 230 86" role="img" aria-label="Outbound connections stopped at the cluster boundary">
+    <rect class="inside" x="2" y="4" width="98" height="64" rx="14"/>
+    <rect class="wall" x="2" y="4" width="98" height="64" rx="14"/>
+    ${lines}
+    <g class="globe"><circle cx="196" cy="36" r="24"/><ellipse cx="196" cy="36" rx="10" ry="24"/><line x1="172" y1="36" x2="220" y2="36"/></g>
+    <text class="zone" x="51" y="83" text-anchor="middle">cluster</text>
+    <text class="zone" x="196" y="83" text-anchor="middle">internet</text>
+  </svg>`;
+}
+
+function renderPerimeter(check) {
+  const box = $("perimeter");
+  box.hidden = !check;
+  if (!check) return;
+  const left = check.total - check.blocked;
+  box.classList.toggle("open", left > 0);
+  const say = el("div", { class: "say" },
+    el("b", {}, `${left} ${left === 1 ? "request" : "requests"} left the cluster`),
+    el("p", {}, left
+      ? `${left} of ${check.total} test connections got out. The default-deny network policy is not in force. Checked ${ago(check.at)}.`
+      : `Antara tried ${check.total} outside connections from inside the cluster, and the network boundary stopped all ${check.total}. Checked ${ago(check.at)}.`));
+  const picture = document.createElement("div");
+  picture.innerHTML = perimeterPicture(check);
+  box.replaceChildren(picture.firstElementChild, say);
+}
+
 const ghosts = new Map();
 const GHOST_MS = 6000;
 
@@ -726,8 +769,9 @@ function render(state) {
   const egress = lastEgressCheck(state);
   const h = state.counts.harness || {};
   const sealed = egress && egress.blocked === egress.total;
-  $("h-network").textContent = !egress ? "Not checked" : sealed ? `Nothing goes out · ${egress.blocked}/${egress.total} blocked` : `${egress.total - egress.blocked} outside services reachable`;
+  $("h-network").textContent = !egress ? "Not checked" : sealed ? "0 requests left" : `${egress.total - egress.blocked} requests left`;
   $("h-network").classList.toggle("alert", Boolean(egress && !sealed));
+  renderPerimeter(egress);
   $("h-access").textContent = `${h.searches || 0} filtered searches`;
   $("h-grounded").textContent = `${h["answered-from-sources"] || 0} grounded · ${h["refused-ungrounded"] || 0} refused`;
   $("h-filtered").textContent = `${h["secrets-redacted"] || 0} redactions · ${h["injection-stripped"] || 0} injections`;
@@ -859,13 +903,9 @@ $("prove").addEventListener("click", async () => {
   button.disabled = true;
   button.textContent = "Checking…";
   try {
-    const results = await call("/ops/egress-check", {});
-    $("probes").replaceChildren(...results.map((result) => el("div", { class: "probe" },
-      el("code", {}, `${result.host}:${result.port}`),
-      el("span", { class: `verdict ${result.reachable ? "open" : ""}` }, result.reachable ? "Reachable" : "Blocked"),
-      el("small", {}, result.detail))));
+    await call("/ops/egress-check", {});
   } catch (error) {
-    $("probes").replaceChildren(el("div", { class: "probe" }, el("span", {}, error.message)));
+    $("notice").textContent = error.message;
   } finally {
     button.disabled = false;
     button.textContent = "Run egress check";

@@ -2,6 +2,18 @@
 
 Two browser windows side by side: the **helpdesk** (`http://localhost:8000`) on the left, the **operations console** (`http://localhost:8000/ops`) on the right. Every number quoted below was measured; see [RESULTS.md](RESULTS.md).
 
+## Demo roles
+
+The user picker uses ITSM role names. The access groups behind them are unchanged.
+
+| User | ITSM role | Group | Can do |
+| --- | --- | --- | --- |
+| alice | End user | employees | Ask, file tickets, request access |
+| bob | Contractor (end user) | contractors | Ask about public policies only |
+| carol | Change & incident manager | managers | Approve access requests and changes |
+| dave | Security specialist (Tier 2/3) | security-leads | Restricted security runbooks, approve, publish documents |
+| erin | ITSM administrator | operators | Operations console, chaos experiments, publish documents |
+
 ## Pre-flight (30 minutes before)
 
 1. Mac plugged in, sleep off: `caffeinate -d` in a terminal.
@@ -10,7 +22,7 @@ Two browser windows side by side: the **helpdesk** (`http://localhost:8000`) on 
 4. Warm the answer cache: `scripts/warm.sh` asks every suggested question once as each demo user, so clicking a suggestion answers in under a second. It takes about 8 minutes from cold and lasts 24 hours; `--browse` also warms the Browse dropdown (about 20 minutes). It skips anything that would file a ticket, access request or incident.
 5. Close leftover test incidents so the console starts clean:
    `kubectl -n antara exec app-db-0 -- psql -U antara -c "update incidents set status='CLOSED', updated_at=now() where status='OPEN'"`
-6. Open both windows and hard-refresh (Cmd+Shift+R). On the console, click **Run egress check** once so "Egress: Blocked" shows.
+6. Open both windows and hard-refresh (Cmd+Shift+R). On the console, click **Run egress check** once so "0 requests left the cluster" shows.
 7. Open SigNoz (`/signoz`, no login) in a tab: Services for the overview, Traces for one question end to end.
 8. Keep a screen recording of a full run as a backup.
 
@@ -23,7 +35,7 @@ Two browser windows side by side: the **helpdesk** (`http://localhost:8000`) on 
 | 2:30 | **Grounded answers** | Back to **alice**: click **Prod cluster access**. Open the sources, then click the **AI guardrails** line. | Collapsed it reads "✓ 5 passed"; open, it shows network, access, grounding, filters, actions. "Every check is code, not the prompt." |
 | 3:15 | **Access control** | Switch to **bob (contractor)**: click **API rate limits**. | Locked chip; answer "couldn't find"; receipt: "Refused: no permitted source". "Permissions are applied inside the vector search, before ranking." (OWASP LLM08) |
 | 3:45 | **Secrets** | Switch to **dave**: click **Signing key**. | `[redacted]` and "Secret redacted" on the receipt. |
-| 4:15 | **Nothing leaves** | Console: **Run egress check**. Helpdesk: **View trace** on any answer. | 4/4 outside AI services blocked; the trace shows API → Temporal → agent → gateway → model, all internal. |
+| 4:15 | **Nothing leaves** | Console: **Run egress check**. Helpdesk: **View trace** on any answer. | "0 requests left the cluster": the check tried 4 outside connections from inside and the boundary stopped all of them; the trace shows API → Temporal → agent → gateway → model, all internal. |
 | 5:15 | **Failure recovery** | Helpdesk (alice): ask *How long must my password be?* Immediately, console: **Terminate agent pod** → Run. | On the Cluster map the agent card turns red with a "Killed" pod and an amber replacement starting; it stays visible for 6 s. The answer still arrives, and the Failure recovery row shows "agent recovered in N s". (M1, M7) |
 | 5:45 | **Node failure** | Helpdesk: ask any question. Console: **Drain node 2** → Run. Then **Restore node 2**. | Node 2 turns amber "Drained"; the digits on the api, agent and tools squares change from 2 to 1 as the pods move; the answer still arrives. Restore puts one copy back on each node. "The request path runs one copy per node, so a machine can go away." (M3, M7) |
 | 6:30 | **Retries** | Console: **Model outage for 30 s** → Run. Helpdesk: ask *What disk encryption do we use on Macs?* | Health shows Model: Down, then Healthy. The answer arrives after the outage (~37 s). (M3, M6) |
