@@ -196,10 +196,10 @@
     <div class="identity" id="picker">
       <span>Signed in as</span>
       <select id="who" aria-label="Signed in as">
-        <option value="alice|employees" data-role="End user" data-can="asks questions, files tickets">alice · End user</option>
-        <option value="bob|contractors" data-role="External contractor" data-can="public policies only">bob · External contractor</option>
-        <option value="carol|managers,employees" data-role="Incident &amp; change manager" data-can="approves access requests">carol · Incident &amp; change manager</option>
-        <option value="dave|security-leads,employees" data-role="Security specialist" data-can="restricted security runbooks">dave · Security specialist</option>
+        <option value="alice|employees" data-role="User" data-can="employee · asks, files tickets">alice · User</option>
+        <option value="bob|contractors" data-role="User" data-can="contractor · public policies only">bob · User (contractor)</option>
+        <option value="dave|security-leads,employees" data-role="Service desk" data-can="security runbooks, publishes documents">dave · Service desk</option>
+        <option value="carol|managers,employees" data-role="Manager" data-can="approves access requests">carol · Manager</option>
       </select>
     </div>
   </div>

@@ -6,13 +6,13 @@ Two browser windows side by side: the **helpdesk** (`http://localhost:8000`) on 
 
 The user picker uses ITSM role names. The access groups behind them are unchanged.
 
-| User | ITSM role | Group | Can do |
+| User | Role | Group | Can do |
 | --- | --- | --- | --- |
-| alice | End user | employees | Ask, file tickets, request access |
-| bob | External contractor | contractors | Ask about public policies only |
-| carol | Incident & change manager | managers | Approve access requests and changes |
-| dave | Security specialist | security-leads | Restricted security runbooks, approve, publish documents |
-| erin | ITSM administrator | operators | Operations console, chaos experiments, publish documents |
+| alice | User (employee) | employees | Ask, file tickets, request access, report incidents |
+| bob | User (contractor) | contractors | Ask about public policies only |
+| dave | Service desk | security-leads | Restricted security runbooks, approve escalated requests, publish documents |
+| carol | Manager | managers | Approve access requests |
+| erin | Administrator | operators | Operations console: incidents, chaos experiments, egress proof |
 
 ## Pre-flight (30 minutes before)
 
