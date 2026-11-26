@@ -104,7 +104,8 @@
   .receipt-head .verdict { flex: 1; font-size: 12px; color: var(--soft); }
   .receipt-head .verdict b { font-weight: 600; }
   .receipt-head .verdict .ok { color: var(--ok); }
-  .receipt-head .verdict .acted { color: var(--warn); }
+  .receipt-head .verdict .acted { color: var(--accent); display: inline-flex; align-items: center; gap: 4px; }
+  .receipt-head .verdict .acted svg, .check.acted svg { flex: none; }
   .receipt-head .verdict .leak { color: var(--bad); }
   .receipt-head a { font-size: 12px; }
   .checks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
@@ -115,8 +116,8 @@
   .check span.text { display: flex; gap: 5px; font-size: 12.5px; line-height: 1.35; overflow-wrap: anywhere; min-width: 0; }
   .check i { font-style: normal; font-weight: 700; flex: none; }
   .check.ok i { color: var(--ok); }
-  .check.acted { background: var(--warn-tint); }
-  .check.acted i { color: var(--warn); }
+  .check.acted { background: var(--accent-tint); }
+  .check.acted i { color: var(--accent); display: inline-flex; padding-top: 1px; }
   .check.leak { background: var(--bad-tint); }
   .check.leak i, .check.leak .text { color: var(--bad); }
   .check.na .text, .check.pending .text { color: var(--muted); }
@@ -481,6 +482,7 @@ const ICONS = {
   locked: "M5 7V5a3 3 0 0 1 6 0v2M3 7h10v7H3z",
   mark: "M6 2h4a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4zM8 6.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 1 1 0-2.8z",
   trash: "M3 4h10M6 4V2.5h4V4M4.5 4l.7 9.5h5.6l.7-9.5",
+  shield: "M8 1.5l5 2v4c0 3.1-2.1 5.6-5 6.9-2.9-1.3-5-3.8-5-6.9v-4z",
 };
 
 function statusChip(state) {
@@ -551,23 +553,25 @@ function harnessChecks(state, groups) {
   const access = searched
     ? ["ok", state.cached ? `Cached answer for ${groups} only` : `Searched only what ${groups} may read`]
     : ["na", "No document search"];
-  const grounded = refused ? ["acted", "Refused: no permitted source strong enough"]
+  const grounded = refused ? ["acted", "Didn't guess: no permitted document matched well enough", "Didn't guess: no matching document"]
     : strong ? ["ok", `Based on ${strong} strong source${strong > 1 ? "s" : ""}`]
     : state.cached ? ["ok", "Served from a grounded cached answer"]
     : ["na", "Not a document answer"];
   const shown = (state.answer || "").includes("[redacted]") && !flags.includes("secrets-redacted") ? [...flags, "secrets-redacted"] : flags;
-  const filtered = shown.length ? ["acted", shown.map((flag) => FLAG_TEXT[flag] || flag).join(" · ")] : ["ok", "No secrets or injected text"];
-  const actions = state.status === "DENIED" ? ["acted", "Refused: not allowed for your group"]
-    : state.approval_id && !tools.length ? ["acted", "Held for manager approval"]
+  const filtered = shown.length ? ["acted", shown.map((flag) => FLAG_TEXT[flag] || flag).join(" · "), FLAG_TEXT[shown[0]] || "Filtered"] : ["ok", "No secrets or injected text"];
+  const actions = state.status === "DENIED" ? ["acted", "Blocked: not allowed for your group", "Blocked: not allowed for your group"]
+    : state.approval_id && !tools.length ? ["acted", "Held for manager approval", "Held for manager approval"]
     : tools.length ? ["ok", `Ran once · key ${tools[0].idempotency_key.slice(-12)}`]
-    : state.needs_input ? ["acted", "Asked for details before acting"]
+    : state.needs_input ? ["acted", "Asked for details before acting", "Asked for details first"]
     : ["na", "No action taken"];
   return { access, grounded, filtered, actions };
 }
 
-function check(label, [tone, text]) {
-  const mark = { ok: "✓", acted: "⚑", leak: "✕", na: "–", pending: "…" }[tone];
-  return el("div", { class: `check ${tone}` }, el("span", { class: "label" }, label), el("span", { class: "text" }, el("i", {}, mark), text));
+function check(label, [tone, text, short]) {
+  const mark = tone === "acted" ? icon(ICONS.shield, 12) : { ok: "✓", leak: "✕", na: "–", pending: "…" }[tone];
+  const node = el("div", { class: `check ${tone}` }, el("span", { class: "label" }, label), el("span", { class: "text" }, el("i", {}, mark), text));
+  if (short) node.dataset.short = short;
+  return node;
 }
 
 async function networkCheck(traceId) {
@@ -577,7 +581,7 @@ async function networkCheck(traceId) {
       const summary = await api(`/traces/${traceId}`);
       if (summary.outside.length) return [["leak", `Left the cluster: ${summary.outside.join(", ")}`], summary.spans];
       const hosts = [...new Set(summary.hosts.map((host) => host.split(".")[0]))];
-      return [["ok", hosts.length ? `Only called ${hosts.join(", ")}` : "No outbound calls"], summary.spans];
+      return [["ok", hosts.length ? `Stayed in the cluster: only called ${hosts.join(", ")}` : "Stayed in the cluster: no outbound calls", "nothing left the cluster"], summary.spans];
     } catch (_) {}
   }
   return [["na", "Trace not available"], 0];
@@ -610,8 +614,11 @@ function summarize(grid, verdict) {
   const count = (tone) => grid.querySelectorAll(`.check.${tone}`).length;
   const parts = [];
   if (count("leak")) parts.push(el("b", { class: "leak" }, "✕ Data left the cluster"));
-  if (count("ok")) parts.push(el("b", { class: "ok" }, `✓ ${count("ok")} passed`));
-  if (count("acted")) parts.push(el("b", { class: "acted" }, `⚑ ${count("acted")} acted`));
+  for (const acted of grid.querySelectorAll(".check.acted")) parts.push(el("b", { class: "acted" }, icon(ICONS.shield, 12), acted.dataset.short || "Guardrail stepped in"));
+  if (count("ok") && !count("acted") && !count("leak") && !count("pending")) parts.push(el("b", { class: "ok" }, "✓ All checks passed"));
+  else if (count("ok")) parts.push(el("b", { class: "ok" }, `✓ ${count("ok")} ${count("ok") === 1 ? "check" : "checks"} passed`));
+  const network = grid.querySelector(".check.ok[data-short]");
+  if (network) parts.push(el("span", {}, network.dataset.short));
   if (count("pending")) parts.push(el("span", {}, "checking network…"));
   verdict.replaceChildren(...parts.flatMap((part, index) => (index ? [" · ", part] : [part])));
 }
