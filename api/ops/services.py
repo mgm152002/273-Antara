@@ -1,4 +1,5 @@
 import asyncio
+import html
 import ipaddress
 import re
 import uuid
@@ -242,6 +243,25 @@ def parse_egress_target(text: str) -> tuple[str, int]:
     return host, port
 
 
+TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
+
+
+def describe_response(raw: bytes, certificate: str | None) -> dict[str, Any]:
+    head, _, body = raw.decode("latin-1").partition("\r\n\r\n")
+    lines = head.split("\r\n")
+    if not lines[0].startswith("HTTP/"):
+        return {"status": None, "server": None, "location": None, "title": None, "certificate": certificate}
+    headers = {name.strip().lower(): value.strip() for name, _, value in (line.partition(":") for line in lines[1:])}
+    title = TITLE.search(body)
+    return {
+        "status": lines[0].strip(),
+        "server": headers.get("server"),
+        "location": headers.get("location"),
+        "title": html.unescape(title.group(1)).strip() if title else None,
+        "certificate": certificate,
+    }
+
+
 async def _attempt(probe: EgressProbe, host: str, port: int, address: str | None) -> dict[str, Any]:
     if address is None:
         reachable, detail, ms = False, "name did not resolve", 0.0
@@ -260,6 +280,13 @@ async def check_egress(
     results = await asyncio.gather(
         *(_attempt(probe, host, port, address) for (host, port), address in zip(targets, addresses, strict=True))
     )
+    if target is not None:
+        result = results[0]
+        result["proof"] = (
+            describe_response(*await probe.fetch(result["host"], result["address"], result["port"]))
+            if result["reachable"]
+            else None
+        )
     reachable = [result["host"] for result in results if result["reachable"]]
     detail: dict[str, Any] = {
         "blocked": len(results) - len(reachable),

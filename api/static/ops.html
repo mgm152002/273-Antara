@@ -128,6 +128,11 @@
   .vantage .stopped { color: var(--ok); font-weight: 600; }
   .vantage .escaped { color: var(--bad); font-weight: 600; }
   .vantage small { display: block; color: var(--muted); font-size: 11.5px; }
+  .proof-box { margin-top: 8px; padding: 8px 10px; border-left: 2px solid var(--bad); background: var(--bad-tint); border-radius: 0 6px 6px 0; display: grid; gap: 3px; font-size: 12px; }
+  .proof-box b { font-weight: 600; color: var(--bad); margin-bottom: 2px; }
+  .proof-box div { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: 8px; }
+  .proof-box span { color: var(--muted); }
+  .proof-box code { font: 11.5px/1.4 var(--mono); overflow-wrap: anywhere; }
   .policies { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; font-size: 12.5px; }
   .policies li { padding-left: 10px; border-left: 2px solid var(--ok); }
   .policies li.opens { border-color: var(--bad); }
@@ -749,9 +754,19 @@ function renderTry(check, browser) {
   const outside = browser.ok
     ? el("span", {}, `Reached in ${browser.ms} ms`)
     : el("span", {}, "Could not reach it either");
+  const proof = result.proof;
+  const evidence = !proof ? "" : el("div", { class: "proof-box" },
+    el("b", {}, "What the internet sent back to the pod"),
+    ...(proof.status ? [
+      el("div", {}, el("span", {}, "Response"), el("code", {}, proof.status)),
+      proof.title ? el("div", {}, el("span", {}, "Page title"), el("code", {}, proof.title)) : "",
+      proof.location ? el("div", {}, el("span", {}, "Redirects to"), el("code", {}, proof.location)) : "",
+      proof.certificate ? el("div", {}, el("span", {}, "Certificate"), el("code", {}, `issued to ${proof.certificate}`)) : "",
+      proof.server ? el("div", {}, el("span", {}, "Server"), el("code", {}, proof.server)) : "",
+    ] : [el("div", {}, "Connected, but the site sent nothing readable within 3 s.")]));
   $("try-result").replaceChildren(el("dl", { class: "vantage" },
     el("dt", {}, "Inside the cluster"),
-    el("dd", {}, inside, el("small", {}, `${result.host}${result.address ? ` → ${result.address}` : ""} · ${result.detail} · pod ${check.origin.pod}`)),
+    el("dd", {}, inside, el("small", {}, `${result.host}${result.address ? ` → ${result.address}` : ""} · ${result.detail} · pod ${check.origin.pod}`), evidence),
     el("dt", {}, "Your browser"),
     el("dd", {}, outside, el("small", {}, result.reachable
       ? (browser.ok ? "Both reached it: the boundary is open right now." : "The cluster reached it even though your browser could not.")

@@ -211,6 +211,7 @@ class Probe:
         self.open_hosts = open_hosts
         self.addresses = addresses or {}
         self.connected: list[tuple[str, int]] = []
+        self.fetched: list[tuple[str, str, int]] = []
 
     async def resolve(self, host: str) -> str | None:
         return self.addresses.get(host, "203.0.113.7")
@@ -227,6 +228,10 @@ class Probe:
                 2.0,
             )
         )
+
+    async def fetch(self, host: str, address: str, port: int) -> tuple[bytes, str | None]:
+        self.fetched.append((host, address, port))
+        return PAGE, "*.example.com"
 
 
 ORIGIN = {"pod": "api-7d9-x2", "node": "antara-server"}
@@ -619,3 +624,46 @@ def test_a_closed_window_is_not_listed_and_an_open_one_breaks_the_seal_with_its_
     opened = services.explain_egress_policies([DEFAULT_DENY, window(OPEN_RULES, "2026-11-26T12:01:00+00:00")])
     assert opened["sealed"] is False and opened["window_until"] == "2026-11-26T12:01:00+00:00"
     assert opened["policies"][1]["name"] == services.EGRESS_WINDOW and opened["policies"][1]["opens"] is True
+
+
+PAGE = (
+    b"HTTP/1.1 301 Moved Permanently\r\nServer: ATS/9.2\r\nLocation: https://www.example.com/\r\n"
+    b"Content-Type: text/html\r\n\r\n<html><head><title> Example &amp; Co </title></head></html>"
+)
+
+
+def test_a_response_from_the_internet_is_summarised_for_people() -> None:
+    assert services.describe_response(PAGE, "*.example.com") == {
+        "status": "HTTP/1.1 301 Moved Permanently",
+        "server": "ATS/9.2",
+        "location": "https://www.example.com/",
+        "title": "Example & Co",
+        "certificate": "*.example.com",
+    }
+
+
+@pytest.mark.parametrize("raw", [b"", b"garbage without a status line"])
+def test_an_empty_or_unreadable_response_has_no_status(raw: bytes) -> None:
+    assert services.describe_response(raw, None) == {
+        "status": None,
+        "server": None,
+        "location": None,
+        "title": None,
+        "certificate": None,
+    }
+
+
+async def test_a_typed_address_that_gets_out_shows_what_the_internet_sent_back() -> None:
+    probe = Probe({"example.com"}, {"example.com": "93.184.215.14"})
+    check = await services.check_egress(probe, Store(), "erin", ORIGIN, "example.com")
+    assert probe.fetched == [("example.com", "93.184.215.14", 443)]
+    assert check["results"][0]["proof"]["title"] == "Example & Co"
+
+
+async def test_a_blocked_address_is_never_fetched_and_the_standard_check_never_fetches() -> None:
+    probe = Probe(set(), {"example.com": "93.184.215.14"})
+    check = await services.check_egress(probe, Store(), "erin", ORIGIN, "example.com")
+    assert check["results"][0]["proof"] is None and probe.fetched == []
+    opened = Probe({"203.0.113.7"})
+    standard = await services.check_egress(opened, Store(), "erin", ORIGIN)
+    assert standard["blocked"] == 0 and opened.fetched == [] and "proof" not in standard["results"][0]

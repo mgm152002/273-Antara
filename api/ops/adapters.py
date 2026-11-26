@@ -1,5 +1,6 @@
 import asyncio
 import socket
+import ssl
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -322,6 +323,18 @@ class PostgresOpsStore:
         return {"document_id": document_id, "version_id": version_id, "title": title, "embeddings_deleted": broken}
 
 
+HTTPS_PORT = 443
+PROOF_BYTES = 64 * 1024
+
+
+def _common_name(certificate: dict[str, Any] | None) -> str | None:
+    for entry in (certificate or {}).get("subject", ()):
+        for key, value in entry:
+            if key == "commonName":
+                return value
+    return None
+
+
 class SocketEgressProbe:
     def __init__(self, timeout: float = 3.0) -> None:
         self._timeout = timeout
@@ -344,6 +357,22 @@ class SocketEgressProbe:
             return False, self.explain(error), self._elapsed(started)
         writer.close()
         return True, "connected", self._elapsed(started)
+
+    async def fetch(self, host: str, address: str, port: int) -> tuple[bytes, str | None]:
+        context = ssl.create_default_context() if port == HTTPS_PORT else None
+        try:
+            reader, writer = await asyncio.wait_for(
+                asyncio.open_connection(address, port, ssl=context, server_hostname=host if context else None),
+                self._timeout,
+            )
+            request = f"GET / HTTP/1.1\r\nHost: {host}\r\nUser-Agent: antara-egress-check\r\nConnection: close\r\n\r\n"
+            writer.write(request.encode())
+            raw = await asyncio.wait_for(reader.read(PROOF_BYTES), self._timeout)
+        except (OSError, TimeoutError):
+            return b"", None
+        certificate = writer.get_extra_info("peercert") if context else None
+        writer.close()
+        return raw, _common_name(certificate)
 
     @staticmethod
     def _elapsed(started: float) -> float:

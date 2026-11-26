@@ -33,3 +33,21 @@ async def test_probe_resolves_names_and_literal_addresses() -> None:
     assert await probe.resolve("127.0.0.1") == "127.0.0.1"
     assert await probe.resolve("localhost") in {"127.0.0.1", "::1"}
     assert await probe.resolve("no-such-host.invalid") is None
+
+
+async def test_probe_fetches_the_first_bytes_of_a_plain_http_page() -> None:
+    async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.readuntil(b"\r\n\r\n")
+        writer.write(b"HTTP/1.1 200 OK\r\nServer: test\r\n\r\n<title>Hi</title>")
+        await writer.drain()
+        writer.close()
+
+    server = await asyncio.start_server(serve, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    async with server:
+        raw, certificate = await SocketEgressProbe(timeout=1).fetch("localhost", "127.0.0.1", port)
+    assert raw.startswith(b"HTTP/1.1 200 OK") and b"<title>Hi</title>" in raw and certificate is None
+
+
+async def test_probe_returns_nothing_when_the_fetch_fails() -> None:
+    assert await SocketEgressProbe(timeout=0.2).fetch("x", "127.0.0.1", 9) == (b"", None)
