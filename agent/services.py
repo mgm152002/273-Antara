@@ -46,6 +46,11 @@ UNSAFE_ANSWER = "I can't help with that safely. Please contact the IT helpdesk d
 NOT_FOUND_ANSWER = "I couldn't find that in company documents. Try rephrasing, or ask the IT helpdesk."
 HOLLOW_RETRY = "Answer the question in one or two full sentences using the passages, then cite them like [1]."
 HOLLOW = re.compile(r"\[\d+\]|[\s.,;:!?-]")
+CITATION = re.compile(r"\[\d+\]")
+NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+UNVERIFIED_ANSWER = (
+    "I found a relevant document, but I couldn't confirm the exact figures in it. Please check the sources below."
+)
 
 
 class UnknownToolError(Exception):
@@ -108,6 +113,23 @@ def is_hollow(answer: str) -> bool:
     return not HOLLOW.sub("", answer)
 
 
+def _numbers(text: str) -> list[str]:
+    return [number.replace(",", "") for number in NUMBER.findall(CITATION.sub("", text))]
+
+
+def unsupported_numbers(answer: str, chunks: list[ChunkResult], question: str) -> list[str]:
+    known = set(_numbers(question)).union(*(_numbers(chunk.text) for chunk in chunks))
+    visible = redact_secrets(answer)[0]
+    return list(dict.fromkeys(number for number in _numbers(visible) if number not in known))
+
+
+def number_retry(numbers: list[str]) -> str:
+    return (
+        f"Your answer used {', '.join(numbers)}, which does not appear in the passages. "
+        "Answer again using only numbers written in the passages, and cite them like [1]."
+    )
+
+
 def guard_answer(answer: str, flags: list[str]) -> ModelTurn:
     if unsafe_answer(answer):
         return ModelTurn(answer=UNSAFE_ANSWER, flags=[*flags, "unsafe-answer-blocked"])
@@ -147,6 +169,13 @@ async def generate(request: GenerateRequest, model: ChatModel, min_score: float 
             answer = await model.generate([*messages, {"role": "user", "content": HOLLOW_RETRY}])
         if is_hollow(answer):
             return ModelTurn(answer=NOT_FOUND_ANSWER, flags=flags)
+        sources = [chunk for chunk in request.chunks if chunk.score >= min_score]
+        invented = unsupported_numbers(answer, sources, request.question)
+        if invented:
+            flags = [*flags, "unsupported-number-retried"]
+            answer = await model.generate([*messages, {"role": "user", "content": number_retry(invented)}])
+            if is_hollow(answer) or unsupported_numbers(answer, sources, request.question):
+                return ModelTurn(answer=UNVERIFIED_ANSWER, flags=[*flags, "number-unverified"])
         return guard_answer(answer, flags)
     message = await model.generate_with_tools(messages, schemas(request.tool_names))
     calls = message.get("tool_calls") or []
@@ -254,7 +283,7 @@ async def lookup_cached_answer(
 
 
 async def store_cached_answer(request: CacheStoreRequest, embedder: Embedder, cache: AnswerCache) -> None:
-    if is_hollow(request.answer) or request.answer == NOT_FOUND_ANSWER:
+    if is_hollow(request.answer) or request.answer in (NOT_FOUND_ANSWER, UNVERIFIED_ANSWER):
         return
     [embedding] = await embedder.embed([request.question])
     version_ids = sorted({citation.version_id for citation in request.citations})

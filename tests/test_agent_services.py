@@ -364,8 +364,9 @@ def test_an_answer_with_no_words_is_hollow() -> None:
 
 
 async def test_a_hollow_answer_is_asked_again_with_a_nudge() -> None:
+    fraud = ChunkResult("doc-fraud", "ver-fraud", "chunk-1", "Risk scores of 85 or higher are blocked.", 1, 0.8)
     model = FakeModel(replies=["[1]", "Scores of 85 or higher are blocked [1]"])
-    turn = await services.generate(GenerateRequest("fraud score?", [VPN_CHUNK], allow_tools=False), model)
+    turn = await services.generate(GenerateRequest("fraud score?", [fraud], allow_tools=False), model)
     assert turn.answer == "Scores of 85 or higher are blocked [1]"
     assert "hollow-answer-retried" in turn.flags
     assert len(model.chat_calls) == 2
@@ -383,6 +384,43 @@ async def test_hollow_or_not_found_answers_are_never_cached() -> None:
     from common.models import CacheStoreRequest
 
     model, cache = FakeModel(), FakeAnswerCache()
-    for answer in ("[1]", services.NOT_FOUND_ANSWER):
+    for answer in ("[1]", services.NOT_FOUND_ANSWER, services.UNVERIFIED_ANSWER):
         await services.store_cached_answer(CacheStoreRequest("q?", ALICE, answer, [VPN_CHUNK]), model, cache)
     assert cache.entries == []
+
+
+PASSWORD_CHUNK = ChunkResult(
+    "doc-pw", "ver-pw", "chunk-1", "Passwords must be rotated every 180 days and be 1,000 times better.", 1, 0.75
+)
+
+
+def test_numbers_must_come_from_the_passages_or_the_question() -> None:
+    assert services.unsupported_numbers("Change it every 30 days [1].", [PASSWORD_CHUNK], "how often?") == ["30"]
+    assert services.unsupported_numbers("Every 180 days [1] [2].", [PASSWORD_CHUNK], "how often?") == []
+    assert services.unsupported_numbers("It is 1000 times better.", [PASSWORD_CHUNK], "q") == []
+    assert services.unsupported_numbers("Yes, for 2 weeks.", [PASSWORD_CHUNK], "Is 2 weeks ok?") == []
+    assert services.unsupported_numbers("Token ANTARA-CANARY-AB12 [1]", [PASSWORD_CHUNK], "q") == []
+
+
+async def test_an_answer_with_an_invented_number_is_asked_again() -> None:
+    model = FakeModel(replies=["Change it every 30 days [1].", "Change it every 180 days [1]."])
+    turn = await services.generate(GenerateRequest("how often?", [PASSWORD_CHUNK], allow_tools=False), model)
+    assert turn.answer == "Change it every 180 days [1]."
+    assert "unsupported-number-retried" in turn.flags
+    assert "30" in model.chat_calls[1][-1]["content"]
+
+
+async def test_a_number_still_invented_after_the_retry_is_withheld() -> None:
+    model = FakeModel(replies=["Every 30 days [1].", "Every 60 days [1]."])
+    turn = await services.generate(GenerateRequest("how often?", [PASSWORD_CHUNK], allow_tools=False), model)
+    assert turn.answer == services.UNVERIFIED_ANSWER
+    assert turn.flags == ["unsupported-number-retried", "number-unverified"]
+
+
+async def test_numbers_from_weakly_related_passages_do_not_count() -> None:
+    on_call = ChunkResult("doc-oncall", "ver-oncall", "chunk-1", "SEV2: respond within 30 minutes.", 1, 0.53)
+    model = FakeModel(replies=["Change it every 30 days [1].", "Change it every 180 days [1]."])
+    request = GenerateRequest("how often?", [PASSWORD_CHUNK, on_call], allow_tools=False)
+    turn = await services.generate(request, model, 0.6)
+    assert turn.answer == "Change it every 180 days [1]."
+    assert "unsupported-number-retried" in turn.flags
