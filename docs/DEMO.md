@@ -8,11 +8,10 @@ The user picker uses ITSM role names. The access groups behind them are unchange
 
 | User | Role | Group | Can do |
 | --- | --- | --- | --- |
-| alice | User (employee) | employees | Ask, file tickets, request access, report incidents |
-| bob | User (contractor) | contractors | Ask about public policies only |
+| alice | User | employees | Ask, file tickets, request access, report incidents |
 | dave | Service desk | security-leads | Restricted security runbooks, approve escalated requests, publish documents |
 | carol | Manager | managers | Approve access requests |
-| erin | Administrator | operators | Operations console: incidents, chaos experiments, egress proof |
+| erin | Administrator | operators, employees | Operations console (incidents, chaos experiments, egress proof), publish documents |
 
 ## Pre-flight (30 minutes before)
 
@@ -33,7 +32,7 @@ The user picker uses ITSM role names. The access groups behind them are unchange
 | 0:00 | **Problem** | — | "Companies want an AI helpdesk, but they can't send internal documents to OpenAI. Antara answers from company documents, respects who may see what, and nothing leaves the network. It's a distributed system: ten mechanisms from the course, live." |
 | 1:00 | **Start a lease early** | Helpdesk as **alice**: **More** → *I need read access to the production database…* Switch to **carol**, Approve in the inbox. | "Access needs a manager. The request waited durably in a Temporal workflow. Note the answer: it ends automatically in 3 minutes. We'll come back to it." (M5, M9) |
 | 2:30 | **Grounded answers** | Back to **alice**: click **Prod cluster access**. Open the sources, then click the **AI guardrails** line. | Collapsed it reads "✓ 5 passed"; open, it shows network, access, grounding, filters, actions. "Every check is code, not the prompt." |
-| 3:15 | **Access control** | Switch to **bob (contractor)**: click **API rate limits**. | Locked chip; answer "couldn't find"; receipt: "Refused: no permitted source". "Permissions are applied inside the vector search, before ranking." (OWASP LLM08) |
+| 3:15 | **Access control** | Still as **alice**: click **Open vulnerabilities** (a security-only question). | Locked chip; answer "couldn't find"; receipt: "Refused: no permitted source". "Permissions are applied inside the vector search, before ranking." (OWASP LLM08) |
 | 3:45 | **Secrets** | Switch to **dave**: click **Signing key**. | `[redacted]` and "Secret redacted" on the receipt. |
 | 4:15 | **Nothing leaves** | Console: let the professor type any site into **Try any address**. Then in a terminal `scripts/egress-window.sh open`, wait ~10 s, then `scripts/egress-window.sh close`. Helpdesk: **View trace** on any answer. | "Inside the cluster it is stopped in under a millisecond; your browser reaches the same site, so only the cluster blocks it. The rule is read live from Kubernetes. When I open the boundary the check turns red by itself, so green is a real result, not a label." The trace shows API → Temporal → agent → gateway → model, all internal. |
 | 5:15 | **Failure recovery** | Helpdesk (alice): ask *How long must my password be?* Immediately, console: **Terminate agent pod** → Run. | On the Cluster map the agent card turns red with a "Killed" pod and an amber replacement starting; it stays visible for 6 s. The answer still arrives, and the Failure recovery row shows "agent recovered in N s". (M1, M7) |

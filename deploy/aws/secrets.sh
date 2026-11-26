@@ -17,10 +17,9 @@ from common.passwords import hash_password
 
 users = {
     "alice": ["employees"],
-    "bob": ["contractors"],
     "carol": ["employees", "managers"],
     "dave": ["employees", "security-leads"],
-    "erin": ["operators"],
+    "erin": ["employees", "operators"],
 }
 password = os.environ["DEMO_PASSWORD"]
 accounts = {name: {"groups": groups, "password": hash_password(password)} for name, groups in users.items()}
@@ -32,4 +31,4 @@ PY
 chmod 600 "$LOGIN_ENV"
 printf '%s\n' "$password" > "$AWS_DIR/.demo-password"
 chmod 600 "$AWS_DIR/.demo-password"
-echo "Demo password for alice, bob, carol, dave and erin: $password"
+echo "Demo password for alice, carol, dave and erin: $password"

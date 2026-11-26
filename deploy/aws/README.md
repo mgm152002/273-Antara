@@ -40,7 +40,7 @@ kubectl get nodes
 deploy/aws/deploy.sh
 ```
 
-On the first run it makes the demo logins (`deploy/aws/secrets.sh`) and prints the shared password for alice, bob, carol, dave and erin. It builds the images, loads them on both nodes, applies `deploy/aws/overlay`, downloads the models into both Ollama copies, waits for HTTPS and loads the demo documents. Run it again after every code change.
+On the first run it makes the demo logins (`deploy/aws/secrets.sh`) and prints the shared password for alice, carol, dave and erin. It builds the images, loads them on both nodes, applies `deploy/aws/overlay`, downloads the models into both Ollama copies, waits for HTTPS and loads the demo documents. Run it again after every code change.
 
 | Page | Who |
 | --- | --- |

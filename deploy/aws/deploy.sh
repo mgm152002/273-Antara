@@ -59,4 +59,4 @@ echo "==> Loading the demo documents"
 ANTARA_URL="https://$HOST" ANTARA_SERVICE_TOKEN="$(grep '^SERVICE_TOKEN=' "$OVERLAY/login.env" | cut -d= -f2-)" scripts/seed.sh
 
 echo "Antara is live at https://$HOST  (ops console: https://$HOST/ops, SigNoz: https://$HOST/signoz)"
-echo "Users: alice bob carol dave erin   Password: $(cat "$AWS_DIR/.demo-password" 2>/dev/null || echo 'see deploy/aws/.demo-password')"
+echo "Users: alice carol dave erin   Password: $(cat "$AWS_DIR/.demo-password" 2>/dev/null || echo 'see deploy/aws/.demo-password')"
