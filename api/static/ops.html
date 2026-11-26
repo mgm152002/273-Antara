@@ -219,6 +219,7 @@
   .nodecard.down .pill { background: var(--bad); color: var(--panel); }
   .nodecard.down .num { background: var(--bad); }
   .nchips { display: flex; flex-wrap: wrap; gap: 5px; align-items: flex-start; align-content: flex-start; border-top: 1px solid var(--hair); padding-top: 10px; }
+  .calm { font-size: 12px; color: var(--muted); align-self: center; }
   .nchip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border: 1px solid var(--line); border-radius: 6px; font: 500 11px/1.2 var(--mono); color: var(--soft); background: var(--bg); }
   .nchip i { width: 8px; height: 8px; border-radius: 2px; background: var(--ok); flex: none; }
   .nchip.standby i { background: repeating-linear-gradient(135deg, var(--ok) 0 2px, var(--ok-tint) 2px 4px); }
@@ -315,7 +316,7 @@
         <div class="panel-head"><h2>Distributed-systems mechanisms</h2><small>Live</small></div>
         <div class="table-wrap">
           <table class="promises">
-            <thead><tr><th>#</th><th>Mechanism</th><th>Description</th><th>Status</th><th>Verified by</th></tr></thead>
+            <thead><tr><th>#</th><th>Mechanism</th><th>Status</th><th>Verified by</th></tr></thead>
             <tbody id="mechanisms"></tbody>
           </table>
         </div>
@@ -344,6 +345,8 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const timeline = [];
+const MAX_EVENTS = 10;
+const MAX_INCIDENTS = 4;
 let previous = null;
 let gpuDown = false;
 let agentsDown = false;
@@ -542,7 +545,7 @@ function egressStat(state) {
   if (!check) return stat("Egress", "Not checked", "Run egress check", "");
   const sealed = check.blocked === check.total;
   const detail = sealed
-    ? `No network traffic leaves the cluster · ${check.blocked}/${check.total} outside services refused · ${ago(check.at)}`
+    ? `${check.blocked}/${check.total} outside services refused · ${ago(check.at)}`
     : `${check.total - check.blocked} of ${check.total} outside services reachable · ${ago(check.at)}`;
   return stat("Egress", sealed ? "Nothing goes out" : "Traffic can leave", detail, sealed ? "sealed" : "bad", true);
 }
@@ -609,9 +612,11 @@ function renderNodes(state) {
     const byApp = new Map();
     for (const pod of here) byApp.set(pod.app, [...(byApp.get(pod.app) || []), pod]);
     const apps = [...byApp.keys()].sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99) || a.localeCompare(b));
-    const chips = apps.map((app) => {
+    const toneOf = (list) => !node.ready ? "lost" : list.some((pod) => !pod.ready) ? "starting" : list.every((pod) => pod.role === "standby") ? "standby" : "";
+    const calm = apps.filter((app) => !toneOf(byApp.get(app))).length;
+    const chips = apps.filter((app) => toneOf(byApp.get(app))).map((app) => {
       const list = byApp.get(app);
-      const tone = !node.ready ? "lost" : list.some((pod) => !pod.ready) ? "starting" : list.every((pod) => pod.role === "standby") ? "standby" : "";
+      const tone = toneOf(list);
       const chip = el("span", { class: `nchip ${tone}`, title: list.map((pod) => `${pod.name}${pod.role ? ` (${pod.role})` : ""}`).join(", ") }, el("i", {}), app);
       if (list.length > 1) chip.append(el("span", { class: "times" }, `×${list.length}`));
       return chip;
@@ -622,7 +627,8 @@ function renderNodes(state) {
         el("div", { class: "title" }, `Node ${index + 1}`, el("span", { class: "pill" }, label)),
         el("div", { class: "count" }, String(node.ready ? here.length : 0), el("small", {}, "pods")),
         el("div", { class: "meta" }, `${role} · ${node.name}`)),
-      el("div", { class: "nchips" }, ...(chips.length ? chips : [el("span", { class: "empty-node" }, off ? "Switched off on purpose: every service runs one copy on the other node" : node.ready ? "No pods placed here" : "Its pods are being moved to the other node")])));
+      el("div", { class: "nchips" }, ...(calm ? [el("span", { class: "calm", title: apps.filter((app) => !toneOf(byApp.get(app))).join(", ") }, `${plural(calm, "service")} running`)] : []), ...chips,
+        ...(apps.length ? [] : [el("span", { class: "empty-node" }, off ? "Switched off on purpose: every service runs one copy on the other node" : node.ready ? "No pods placed here" : "Its pods are being moved to the other node")])));
   }));
 }
 
@@ -637,8 +643,9 @@ function renderMap(state, podsByApp, queues, rates) {
   const waiting = (service) => service.app !== "agent" || !questions ? [] : [el("div", { class: agentReady ? "stats" : "waiting" },
     `${questions} question${questions === 1 ? "" : "s"} ${agentReady ? "in progress" : "waiting for a worker"}`)];
   const metric = (name, value) => el("span", {}, name, el("b", {}, String(value)));
+  const busyNow = (service) => backlog(service.queue) > 0 || rate(service.app) >= 0.01;
   const worker = (service) => mapNode(service.app, service.role, pods(service.app), [
-    el("div", { class: "metrics" }, metric("Queued", backlog(service.queue)), metric("Throughput", `${rate(service.app).toFixed(2)}/s`)),
+    ...(busyNow(service) ? [el("div", { class: "metrics" }, metric("Queued", backlog(service.queue)), metric("Throughput", `${rate(service.app).toFixed(2)}/s`))] : []),
     ...waiting(service),
   ], Math.max(1, (service.min || 2) - nodesOff), service.max || 0);
   const maxBacklog = Math.max(10, ...state.queues.map((q) => q.backlog || 0));
@@ -655,9 +662,9 @@ function renderMap(state, podsByApp, queues, rates) {
     lane(),
     col("Messaging",
       mapNode("temporal", "Durable workflows · task queues", pods("temporal"), [
-        el("div", { class: "queues" }, ...state.queues.map((q) => el("div", { class: "q" },
+        el("div", { class: "queues" }, ...(state.queues.some((q) => q.backlog || q.error) ? state.queues.filter((q) => q.backlog || q.error).map((q) => el("div", { class: "q" },
           el("span", {}, q.name), el("div", { class: "bar" }, el("span", { style: `width:${Math.min(100, ((q.backlog || 0) / maxBacklog) * 100)}%` })),
-          el("span", { class: "num" }, q.error ? "?" : q.backlog)))),
+          el("span", { class: "num" }, q.error ? "?" : q.backlog))) : [el("span", { class: "calm" }, "All queues empty")])),
       ]),
       mapNode("temporal-db", "Workflow state", pods("temporal-db"))),
     lane(),
@@ -675,8 +682,7 @@ function renderMap(state, podsByApp, queues, rates) {
 function promise(number, name, plain, now, prove, tone = "") {
   return el("tr", {},
     el("td", { class: "num" }, String(number)),
-    el("td", { class: "name" }, name),
-    el("td", { class: "plain" }, plain),
+    el("td", { class: "name", title: plain }, name),
     el("td", { class: `now ${tone}` }, now),
     el("td", { class: "drill" }, prove));
 }
@@ -749,14 +755,23 @@ function render(state) {
       gpuReady ? "GPU lane up" : "Fallback to CPU", "Disable GPU lane", gpuReady ? "" : "alert"),
   );
 
-  $("incidents").replaceChildren(...(state.incidents.length ? state.incidents.map((incident) =>
+  const shownIncidents = state.incidents.slice(0, MAX_INCIDENTS);
+  const hiddenIncidents = state.incidents.length - shownIncidents.length;
+  $("incidents").replaceChildren(...(state.incidents.length ? shownIncidents.map((incident) =>
     el("div", { class: "incident" },
       el("span", {}, el("b", {}, incident.system || "other"), incident.title),
       el("span", { class: "muted" }, `${incident.reporters} report${incident.reporters === 1 ? "" : "s"}`)))
-    : [el("div", { class: "empty" }, "No open incidents.")]));
+    : [el("div", { class: "empty" }, "No open incidents.")]),
+    ...(hiddenIncidents > 0 ? [el("div", { class: "empty" }, `+${hiddenIncidents} more`)] : []));
 
-  $("timeline").replaceChildren(...(timeline.length ? timeline.map((item) =>
-    el("div", { class: `event ${item.kind}` }, el("time", {}, clock(item.at)), el("i", {}), el("span", {}, item.text)))
+  const grouped = [];
+  for (const item of timeline) {
+    const last = grouped[grouped.length - 1];
+    if (last && last.text === item.text) last.times += 1; else grouped.push({ ...item, times: 1 });
+  }
+  $("timeline").replaceChildren(...(grouped.length ? grouped.slice(0, MAX_EVENTS).map((item) =>
+    el("div", { class: `event ${item.kind}` }, el("time", {}, clock(item.at)), el("i", {}),
+      el("span", {}, item.text, ...(item.times > 1 ? [el("b", { class: "times" }, ` ×${item.times}`)] : []))))
     : [el("div", { class: "empty" }, "No events yet.")]));
 
   $("chaos-state").textContent = state.chaos_enabled ? "" : "Disabled in this environment";
