@@ -778,14 +778,19 @@ async function loadInbox() {
     box.replaceChildren(...items.map((item) => {
       const approve = el("button", { class: "btn" }, "Approve");
       const deny = el("button", { class: "btn deny" }, "Deny");
+      const problem = el("div", { class: "error", role: "alert" });
       const decide = (approved) => async () => {
         approve.disabled = deny.disabled = true;
+        problem.textContent = "";
         try {
           await api(`/approvals/${item.approval_id}/decision`, {
             method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ approved }),
           });
-        } catch (error) { alert(error.message); }
-        loadInbox();
+          loadInbox();
+        } catch (error) {
+          problem.textContent = error.message;
+          approve.disabled = deny.disabled = false;
+        }
       };
       approve.addEventListener("click", decide(true));
       deny.addEventListener("click", decide(false));
@@ -795,7 +800,8 @@ async function loadInbox() {
         el("div", { class: "who" }, `${item.requester_id} · ${item.role} access`),
         el("div", { class: "why" }, `${item.system}${item.reason ? ` — ${item.reason}` : ""}`),
         meta,
-        el("div", { class: "actions" }, approve, deny));
+        el("div", { class: "actions" }, approve, deny),
+        problem);
     }));
   } catch (error) {
     box.replaceChildren(el("div", { class: "error" }, error.message));
