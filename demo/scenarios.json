@@ -1,0 +1,62 @@
+{
+  "people": {
+    "alice": "employees",
+    "carol": "employees,managers",
+    "dave": "employees,security-leads",
+    "erin": "employees,operators",
+    "priya": "employees",
+    "marcus": "employees",
+    "jun": "employees",
+    "sofia": "employees",
+    "tom": "employees",
+    "li": "employees",
+    "kai": "contractors"
+  },
+  "incidents": [
+    {
+      "system": "vpn",
+      "reports": [
+        ["priya", "The VPN keeps disconnecting every few minutes since 9 AM"],
+        ["marcus", "VPN is down, I can't reach Jira from home"],
+        ["jun", "Can't connect to the VPN, the client times out"],
+        ["sofia", "VPN not connecting for me in the Austin office"],
+        ["tom", "The VPN is down again, nothing loads"],
+        ["li", "VPN keeps dropping during calls"]
+      ],
+      "updates": ["The east VPN gateway is overloaded. We are moving users to the west gateway; expect it back within 30 minutes."]
+    },
+    {
+      "system": "email",
+      "reports": [
+        ["sofia", "Email is down, Outlook says it cannot reach the server"],
+        ["tom", "Outlook not loading my mailbox this morning"],
+        ["priya", "My email is down, nothing arrives since 8 AM"]
+      ],
+      "updates": ["A certificate on the mail relay expired. A new one is being installed now."],
+      "resolution": "Email is back. The relay certificate was renewed and queued messages have been delivered."
+    },
+    {
+      "system": "security",
+      "reports": [
+        ["jun", "I got a suspicious email from docu-sign-secure.net asking me to sign an invoice and enter my password"],
+        ["li", "Suspicious email with a DocuSign invoice link from docu-sign-secure.net"]
+      ],
+      "updates": ["Security blocked docu-sign-secure.net and removed the message from every inbox. If you entered your password, reset it now."]
+    }
+  ],
+  "tickets": [
+    ["priya", "Please create a ticket: the monitor at desk 4B flickers and goes black every few minutes"],
+    ["marcus", "Please create a ticket: Outlook calendar invites stopped syncing to my iPhone"],
+    ["tom", "Please create a ticket: I need a second monitor and a headset for my desk"],
+    ["alice", "Please create a ticket: the meeting room projector on floor 3 shows no signal from my laptop"],
+    ["li", "Please create a ticket: my laptop battery drains from full to empty in an hour"]
+  ],
+  "access_requests": [
+    {"user": "marcus", "text": "I need read access to the production database for the billing migration"},
+    {"user": "sofia", "text": "I need read access to the Jira admin console for the quarterly security audit"},
+    {"user": "jun", "text": "I need write access to the production database to fix the stuck refund records"},
+    {"user": "tom", "text": "I need read access to the production database to debug the slow checkout report", "decision": "approve"},
+    {"user": "li", "text": "I need write access to the production database for a one-off data cleanup", "decision": "deny"},
+    {"user": "kai", "text": "I need write access to the production database"}
+  ]
+}

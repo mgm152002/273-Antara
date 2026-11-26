@@ -13,7 +13,7 @@ audience() {
     open-vulnerabilities-embargoed.md | secrets-management.md) echo "security-leads" ;;
     hr-compensation-confidential.md) echo "employees,managers" ;;
     api-rate-limits.md | backup-and-disaster-recovery.md | customer-data-classification.md | infrastructure-and-environments.md | payments-service-architecture.md) echo "$INTERNAL" ;;
-    printing.md | vpn-faq.md | wifi.md) echo "employees" ;;
+    hardware-and-equipment-requests.md | printing.md | vpn-faq.md | wifi.md) echo "employees" ;;
     *) echo "$EVERYONE" ;;
   esac
 }
