@@ -1,12 +1,14 @@
 import asyncio
 import ipaddress
 import re
+import uuid
 from collections.abc import Awaitable
 from typing import Any
 
 from api.ops.ports import (
     Cluster,
     EgressProbe,
+    IncidentDesk,
     MetricsReader,
     ModelControl,
     OpsStore,
@@ -37,7 +39,7 @@ STATELESS_OWNER = "ReplicaSet"
 OPERATOR_GROUP = "operators"
 MIN_OUTAGE_SECONDS, MAX_OUTAGE_SECONDS = 5, 300
 MAX_FLOOD_DOCS, MAX_FLOOD_QUESTIONS = 300, 100
-RECENT_WORKFLOWS, OPEN_INCIDENTS, RECENT_EVENTS = 40, 5, 25
+RECENT_WORKFLOWS, OPEN_INCIDENTS, RECENT_EVENTS = 40, 50, 25
 REJECTED_QUERY = "sum(antara_api_rejected_total)"
 MODEL_BUSY_QUERY = 'sum(antara_gateway_rejected_total{reason="busy"})'
 POD_LABEL = "k8s.pod.name"
@@ -326,3 +328,43 @@ def explain_egress_policies(items: list[dict[str, Any]]) -> dict[str, Any]:
         "default_deny": default_deny,
         "sealed": default_deny and not any(policy["opens"] for policy in policies),
     }
+
+
+INCIDENT_UPDATE_LENGTH = 1000
+OPEN, RESOLVED = "OPEN", "RESOLVED"
+
+
+class IncidentNotFoundError(Exception):
+    pass
+
+
+class IncidentUpdateError(Exception):
+    pass
+
+
+async def incident_detail(incident_id: str, desk: IncidentDesk) -> dict[str, Any]:
+    try:
+        key = str(uuid.UUID(incident_id))
+    except ValueError as error:
+        raise IncidentNotFoundError("No such incident") from error
+    incident = await desk.incident(key)
+    if incident is None:
+        raise IncidentNotFoundError("No such incident")
+    return incident
+
+
+async def update_incident(
+    incident_id: str, text: str, resolve: bool, desk: IncidentDesk, store: OpsStore, actor: str
+) -> dict[str, Any]:
+    note = text.strip()
+    if not 0 < len(note) <= INCIDENT_UPDATE_LENGTH:
+        raise IncidentUpdateError(f"Write an update of 1-{INCIDENT_UPDATE_LENGTH} characters")
+    incident = await incident_detail(incident_id, desk)
+    if incident["status"] != OPEN:
+        raise IncidentUpdateError("This incident is already resolved")
+    key = incident["incident_id"]
+    await desk.add_update(key, actor, "resolved" if resolve else "update", note, RESOLVED if resolve else OPEN)
+    await store.record(
+        "incident.resolved" if resolve else "incident.updated", actor, {"incident_id": key, "title": incident["title"]}
+    )
+    return await incident_detail(key, desk)

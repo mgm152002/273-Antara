@@ -478,3 +478,83 @@ async def test_finished_job_pods_are_left_out_of_the_pod_count_and_map() -> None
     state = await services.snapshot(Queues(), Workflows(), Cluster(pods), Model(), Metrics(), Store())
     assert (state["summary"]["pods_ready"], state["summary"]["pods_total"]) == (1, 1)
     assert [pod["name"] for pod in state["pods"]] == ["api-a"]
+
+
+INCIDENT_ID = "6f1c2c1e-0a4b-4c55-9a43-6f3f1d0f8e21"
+
+
+class Desk:
+    def __init__(self, status: str = "OPEN") -> None:
+        self.incidents = {
+            INCIDENT_ID: {
+                "incident_id": INCIDENT_ID,
+                "title": "VPN is down",
+                "system": "vpn",
+                "status": status,
+                "reporters": 2,
+                "reports": [{"reporter_id": "alice", "text": "VPN is down", "at": "2026-11-26T10:00:00+00:00"}],
+                "updates": [],
+            }
+        }
+        self.added: list[tuple[str, str, str, str, str]] = []
+
+    async def incident(self, incident_id: str) -> dict[str, Any] | None:
+        return self.incidents.get(incident_id)
+
+    async def add_update(self, incident_id: str, author_id: str, kind: str, text: str, status: str) -> None:
+        self.added.append((incident_id, author_id, kind, text, status))
+        incident = self.incidents[incident_id]
+        incident["status"] = status
+        incident["updates"].append({"author_id": author_id, "kind": kind, "text": text, "at": "now"})
+
+
+async def test_an_incident_opens_with_its_reports_and_updates() -> None:
+    detail = await services.incident_detail(INCIDENT_ID.upper(), Desk())
+    assert detail["title"] == "VPN is down" and detail["reports"][0]["reporter_id"] == "alice"
+
+
+@pytest.mark.parametrize("incident_id", ["not-a-uuid", "00000000-0000-0000-0000-000000000000"])
+async def test_an_unknown_incident_is_not_found(incident_id: str) -> None:
+    with pytest.raises(services.IncidentNotFoundError):
+        await services.incident_detail(incident_id, Desk())
+
+
+async def test_an_operator_posts_a_status_update_that_keeps_the_incident_open() -> None:
+    desk, store = Desk(), Store()
+    detail = await services.update_incident(
+        INCIDENT_ID, "  Engineers are restarting the VPN gateway.  ", False, desk, store, "erin"
+    )
+    assert desk.added == [(INCIDENT_ID, "erin", "update", "Engineers are restarting the VPN gateway.", "OPEN")]
+    assert detail["status"] == "OPEN" and detail["updates"][-1]["kind"] == "update"
+    assert store.recorded == [("incident.updated", "erin", {"incident_id": INCIDENT_ID, "title": "VPN is down"})]
+
+
+async def test_resolving_an_incident_closes_it_with_a_note_for_the_reporters() -> None:
+    desk, store = Desk(), Store()
+    detail = await services.update_incident(INCIDENT_ID, "Gateway replaced; VPN is back.", True, desk, store, "erin")
+    assert detail["status"] == "RESOLVED" and desk.added[0][2:] == (
+        "resolved",
+        "Gateway replaced; VPN is back.",
+        "RESOLVED",
+    )
+    assert store.recorded[0][0] == "incident.resolved"
+
+
+@pytest.mark.parametrize("text", ["", "   ", "x" * (services.INCIDENT_UPDATE_LENGTH + 1)])
+async def test_an_update_must_say_something_short_enough(text: str) -> None:
+    desk = Desk()
+    with pytest.raises(services.IncidentUpdateError):
+        await services.update_incident(INCIDENT_ID, text, False, desk, Store(), "erin")
+    assert desk.added == []
+
+
+async def test_a_resolved_incident_takes_no_more_updates() -> None:
+    desk = Desk(status="RESOLVED")
+    with pytest.raises(services.IncidentUpdateError):
+        await services.update_incident(INCIDENT_ID, "One more thing", False, desk, Store(), "erin")
+    assert desk.added == []
+
+
+async def test_updating_an_unknown_incident_is_not_found() -> None:
+    with pytest.raises(services.IncidentNotFoundError):
+        await services.update_incident("00000000-0000-0000-0000-000000000000", "Hi", False, Desk(), Store(), "erin")

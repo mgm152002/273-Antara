@@ -22,7 +22,7 @@ from api.admission import BacklogGate, InflightLimit, LoadGate, Overloaded
 from api.auth import SESSION_COOKIE, current_user, issue_session, login, tool_access
 from api.metrics import PrometheusAdmissionMetrics
 from api.ops.router import router as ops_router
-from api.postgres import PostgresApprovalInbox, PostgresDocumentCatalog
+from api.postgres import PostgresApprovalInbox, PostgresDocumentCatalog, PostgresIncidentDesk
 from api.runs import RunNotFoundError, RunUnavailableError, read_run_state
 from api.signoz import SignozClient, SignozTraces
 from common import storage
@@ -311,6 +311,11 @@ async def trace_summary(trace_id: str, user: UserContext = Depends(current_user)
         return await services.trace_summary(trace_id, SignozTraces(signoz))
     except services.NotFoundError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
+
+
+@app.get("/incidents/mine")
+async def my_incidents(user: UserContext = Depends(current_user)) -> list[dict[str, object]]:
+    return await services.incidents_for(user, PostgresIncidentDesk(await pool()))
 
 
 @app.get("/approvals")

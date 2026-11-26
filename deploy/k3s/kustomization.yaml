@@ -26,3 +26,4 @@ configMapGenerator:
       - ../sql/005_incident_systems.sql
       - ../sql/006_ops_events.sql
       - ../sql/007_access_leases.sql
+      - ../sql/008_incident_updates.sql

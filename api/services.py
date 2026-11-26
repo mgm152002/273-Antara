@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
-from api.ports import ApprovalInbox, DocumentCatalog, ObjectStore, TraceStore
+from api.ports import ApprovalInbox, DocumentCatalog, IncidentFeed, ObjectStore, TraceStore
 from common.models import AgentRunState, IngestRequest, UserContext
 
 APPROVER_GROUP = "managers"
@@ -12,6 +12,7 @@ ESCALATION_GROUP = "security-leads"
 DEFAULT_TITLE = "document"
 DEFAULT_CONTENT_TYPE = "application/octet-stream"
 MAX_QUESTION_LENGTH = 2000
+MY_INCIDENTS = 5
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 PUBLISHER_GROUPS = frozenset({"security-leads", "operators"})
 TRACE_ID = re.compile(r"[0-9a-f]{32}")
@@ -195,3 +196,7 @@ async def decide(approval_id: str, user: UserContext, approved: bool, inbox: App
             raise ForbiddenError("You cannot decide this approval")
         await workspace.record(approval_id, user.user_id, approved)
     return DecisionOutcome(approval_id=approval_id, run_id=run_id, approved=approved)
+
+
+async def incidents_for(user: UserContext, feed: IncidentFeed) -> list[dict[str, Any]]:
+    return await feed.reported_by(user.user_id, MY_INCIDENTS)

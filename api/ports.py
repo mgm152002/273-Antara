@@ -47,5 +47,9 @@ class AdmissionMetrics(Protocol):
     def backlog(self, queue: str, value: int) -> None: ...
 
 
+class IncidentFeed(Protocol):
+    async def reported_by(self, reporter_id: str, limit: int) -> list[dict[str, Any]]: ...
+
+
 class TraceStore(Protocol):
     async def get(self, trace_id: str) -> list[dict[str, Any]] | None: ...

@@ -177,3 +177,18 @@ def test_listed_documents_say_whether_the_user_may_delete_them() -> None:
     assert [d["can_delete"] for d in services.mark_deletable(CAROL, documents)] == [False, False]
     assert [d["can_delete"] for d in services.mark_deletable(DAVE, documents)] == [True, True]
     assert [d["can_delete"] for d in services.mark_deletable(ERIN, documents)] == [True, True]
+
+
+class IncidentFeed:
+    def __init__(self) -> None:
+        self.asked: list[tuple[str, int]] = []
+
+    async def reported_by(self, reporter_id: str, limit: int) -> list[dict[str, object]]:
+        self.asked.append((reporter_id, limit))
+        return [{"incident_id": "i-1", "title": "VPN is down", "status": "OPEN", "latest": None}]
+
+
+async def test_a_user_sees_only_the_incidents_they_reported() -> None:
+    feed = IncidentFeed()
+    incidents = await services.incidents_for(ALICE, feed)
+    assert feed.asked == [("alice", services.MY_INCIDENTS)] and incidents[0]["title"] == "VPN is down"

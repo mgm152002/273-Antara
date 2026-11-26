@@ -149,3 +149,84 @@ class PostgresApprovalInbox:
     async def begin(self) -> AsyncIterator[_DecisionWorkspace]:
         async with self._pool.connection() as conn, conn.transaction():
             yield _DecisionWorkspace(conn)
+
+
+def _stamp(value: Any) -> str:
+    return value.isoformat() if value is not None else ""
+
+
+class PostgresIncidentDesk:
+    def __init__(self, pool: AsyncConnectionPool) -> None:
+        self._pool = pool
+
+    async def incident(self, incident_id: str) -> dict[str, Any] | None:
+        async with self._pool.connection() as conn:
+            row = await (
+                await conn.execute(
+                    "SELECT incident_id::text, title, system, status, reporter_count, created_at, updated_at "
+                    "FROM incidents WHERE incident_id = %s",
+                    (incident_id,),
+                )
+            ).fetchone()
+            if row is None:
+                return None
+            reports = await (
+                await conn.execute(
+                    "SELECT reporter_id, text, created_at FROM incident_reports "
+                    "WHERE incident_id = %s ORDER BY created_at",
+                    (incident_id,),
+                )
+            ).fetchall()
+            updates = await (
+                await conn.execute(
+                    "SELECT author_id, kind, text, created_at FROM incident_updates WHERE incident_id = %s "
+                    "ORDER BY created_at, update_id",
+                    (incident_id,),
+                )
+            ).fetchall()
+        return {
+            "incident_id": row[0],
+            "title": row[1],
+            "system": row[2],
+            "status": row[3],
+            "reporters": row[4],
+            "opened": _stamp(row[5]),
+            "updated": _stamp(row[6]),
+            "reports": [{"reporter_id": r[0], "text": r[1], "at": _stamp(r[2])} for r in reports],
+            "updates": [{"author_id": u[0], "kind": u[1], "text": u[2], "at": _stamp(u[3])} for u in updates],
+        }
+
+    async def add_update(self, incident_id: str, author_id: str, kind: str, text: str, status: str) -> None:
+        async with self._pool.connection() as conn, conn.transaction():
+            await conn.execute(
+                "INSERT INTO incident_updates (incident_id, author_id, kind, text) VALUES (%s, %s, %s, %s)",
+                (incident_id, author_id, kind, text),
+            )
+            await conn.execute(
+                "UPDATE incidents SET status = %s, updated_at = now() WHERE incident_id = %s", (status, incident_id)
+            )
+
+    async def reported_by(self, reporter_id: str, limit: int) -> list[dict[str, Any]]:
+        async with self._pool.connection() as conn:
+            rows = await (
+                await conn.execute(
+                    "SELECT i.incident_id::text, i.title, i.status, i.reporter_count, max(r.created_at), "
+                    "(SELECT json_build_object('kind', u.kind, 'text', u.text, 'at', u.created_at) "
+                    " FROM incident_updates u WHERE u.incident_id = i.incident_id "
+                    " ORDER BY u.created_at DESC, u.update_id DESC LIMIT 1) "
+                    "FROM incidents i JOIN incident_reports r USING (incident_id) WHERE r.reporter_id = %s "
+                    "GROUP BY i.incident_id ORDER BY max(r.created_at) DESC LIMIT %s",
+                    (reporter_id, limit),
+                )
+            ).fetchall()
+        return [
+            {
+                "incident_id": row[0],
+                "title": row[1],
+                "status": row[2],
+                "reporters": row[3],
+                "reported_at": _stamp(row[4]),
+                "latest": row[5],
+            }
+            for row in rows
+        ]

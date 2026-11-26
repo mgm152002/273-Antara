@@ -18,6 +18,7 @@ from api.ops.adapters import (
     TemporalWorkflows,
 )
 from api.ops.flood import run_flood
+from api.postgres import PostgresIncidentDesk
 from api.signoz import SignozClient, SignozMetrics
 from common.config import settings
 from common.db import pool
@@ -43,6 +44,11 @@ class GpuLaneRequest(BaseModel):
 
 class EgressRequest(BaseModel):
     target: str | None = Field(default=None, max_length=300)
+
+
+class IncidentUpdateRequest(BaseModel):
+    text: str = Field(max_length=4000)
+    resolve: bool = False
 
 
 class FloodRequest(BaseModel):
@@ -189,3 +195,30 @@ async def egress_check(
 @router.get("/egress-policy", dependencies=[Depends(operator)])
 async def egress_policy() -> dict[str, Any]:
     return services.explain_egress_policies(await _act(cluster().network_policies()))
+
+
+def _incident_errors(error: Exception) -> HTTPException:
+    status = 404 if isinstance(error, services.IncidentNotFoundError) else 422
+    return HTTPException(status_code=status, detail=str(error))
+
+
+@router.get("/incidents/{incident_id}", dependencies=[Depends(operator)])
+async def incident(incident_id: str) -> dict[str, Any]:
+    try:
+        return await services.incident_detail(incident_id, PostgresIncidentDesk(await pool()))
+    except services.IncidentNotFoundError as error:
+        raise _incident_errors(error) from error
+
+
+@router.post("/incidents/{incident_id}/updates")
+async def incident_update(
+    incident_id: str,
+    body: IncidentUpdateRequest,
+    user: UserContext = Depends(operator),
+    ops: PostgresOpsStore = Depends(store),
+) -> dict[str, Any]:
+    desk = PostgresIncidentDesk(await pool())
+    try:
+        return await services.update_incident(incident_id, body.text, body.resolve, desk, ops, user.user_id)
+    except (services.IncidentNotFoundError, services.IncidentUpdateError) as error:
+        raise _incident_errors(error) from error
