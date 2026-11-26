@@ -97,22 +97,46 @@
   .btn:hover { background: var(--bg); }
   .btn:disabled { opacity: .5; cursor: default; }
   .btn.danger { color: var(--bad); }
-  #perimeter { display: flex; align-items: center; gap: 22px; padding: 14px 16px; border-top: 1px solid var(--line); }
-  #perimeter[hidden] { display: none; }
-  #perimeter svg { flex: none; width: 230px; height: 86px; }
-  #perimeter .globe { fill: none; stroke: var(--line); stroke-width: 1.5; }
-  #perimeter .wall { fill: none; stroke: var(--ok); stroke-width: 2.5; }
-  #perimeter .inside { fill: var(--ok-tint); }
-  #perimeter .try { stroke: var(--muted); stroke-width: 1.6; }
-  #perimeter .stop { stroke: var(--ok); stroke-width: 2.6; stroke-linecap: round; }
-  #perimeter .leak { stroke: var(--bad); stroke-width: 1.8; }
-  #perimeter .zone { fill: var(--muted); font: 10.5px var(--sans); }
-  #perimeter .say b { display: block; font-size: 19px; font-weight: 600; color: var(--ok); }
-  #perimeter .say p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; max-width: 60ch; }
-  #perimeter.open .wall, #perimeter.open .stop { stroke: var(--bad); }
-  #perimeter.open .inside { fill: var(--bad-tint); }
-  #perimeter.open .say b { color: var(--bad); }
-  @media (max-width: 600px) { #perimeter { flex-direction: column; align-items: flex-start; } }
+  #perimeter { border-top: 1px solid var(--line); }
+  .seal { display: flex; align-items: center; gap: 22px; padding: 14px 16px; }
+  .seal svg { flex: none; width: 230px; height: 86px; }
+  .seal .globe { fill: none; stroke: var(--line); stroke-width: 1.5; }
+  .seal .wall { fill: none; stroke: var(--ok); stroke-width: 2.5; }
+  .seal .inside { fill: var(--ok-tint); }
+  .seal .try { stroke: var(--muted); stroke-width: 1.6; }
+  .seal .stop { stroke: var(--ok); stroke-width: 2.6; stroke-linecap: round; }
+  .seal .leak { stroke: var(--bad); stroke-width: 1.8; }
+  .seal .zone { fill: var(--muted); font: 10.5px var(--sans); }
+  .seal .say b { display: block; font-size: 19px; font-weight: 600; color: var(--ok); }
+  .seal .say p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; max-width: 70ch; }
+  .seal .say code, .proof code { font: 11.5px/1.4 var(--mono); }
+  .seal.open .wall, .seal.open .stop { stroke: var(--bad); }
+  .seal.open .inside { fill: var(--bad-tint); }
+  .seal.open .say b { color: var(--bad); }
+  .seal.waiting .say b { color: var(--muted); }
+  .proof { display: grid; grid-template-columns: 1.15fr 1.1fr 0.9fr; border-top: 1px solid var(--hair); }
+  .proof > div { padding: 12px 16px 14px; border-right: 1px solid var(--hair); min-width: 0; }
+  .proof > div:last-child { border-right: 0; }
+  .proof h3 { margin: 0 0 2px; font-size: 13px; font-weight: 600; }
+  .proof .lede { margin: 0 0 10px; color: var(--muted); font-size: 12px; }
+  .proof form { display: flex; gap: 6px; }
+  .proof input { flex: 1; min-width: 0; padding: 6px 9px; font: 13px var(--sans); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+  .proof .error { margin-top: 8px; color: var(--bad); font-size: 12px; }
+  .vantage { display: grid; grid-template-columns: 9.5em 1fr; gap: 4px 10px; margin-top: 10px; font-size: 12.5px; align-items: baseline; }
+  .vantage dt { color: var(--muted); }
+  .vantage dd { margin: 0; }
+  .vantage .stopped { color: var(--ok); font-weight: 600; }
+  .vantage .escaped { color: var(--bad); font-weight: 600; }
+  .vantage small { display: block; color: var(--muted); font-size: 11.5px; }
+  .policies { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; font-size: 12.5px; }
+  .policies li { padding-left: 10px; border-left: 2px solid var(--ok); }
+  .policies li.opens { border-color: var(--bad); }
+  .policies li.opens code { color: var(--bad); }
+  .policies small { display: block; color: var(--muted); font-size: 11.5px; }
+  .proof pre { margin: 4px 0 8px; padding: 6px 9px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; }
+  .proof p { font-size: 12.5px; margin: 0; }
+  @media (max-width: 1000px) { .proof { grid-template-columns: 1fr; } .proof > div { border-right: 0; border-bottom: 1px solid var(--hair); } }
+  @media (max-width: 600px) { .seal { flex-direction: column; align-items: flex-start; } }
   .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 500; padding: 2px 8px; border-radius: 999px; white-space: nowrap; background: var(--ok-tint); color: var(--ok); }
 
   .table-wrap { overflow-x: auto; }
@@ -281,7 +305,7 @@
   <div id="outage" class="outage" role="alert" hidden></div>
   <div class="health" id="health"></div>
   <section class="panel">
-    <div class="panel-head"><h2>AI guardrails</h2><button class="btn" id="prove" type="button">Run egress check</button></div>
+    <div class="panel-head"><h2>AI guardrails</h2><button class="btn" id="prove" type="button">Check now</button></div>
     <div class="guards">
       <div class="guard" title="A default-deny network policy blocks every connection out of the cluster; each answer's trace lists the hosts it called."><span class="idx">01</span><b>Network isolation</b><div class="value" id="h-network">Not checked</div><p>Default-deny egress policy</p></div>
       <div class="guard" title="The vector search filters by the asker's groups before the model sees any passage."><span class="idx">02</span><b>Access control</b><div class="value" id="h-access"></div><p>Group filter inside vector search</p></div>
@@ -289,7 +313,29 @@
       <div class="guard" title="Instructions injected into documents are stripped; secrets and requests for credentials are removed from answers."><span class="idx">04</span><b>Content filtering</b><div class="value" id="h-filtered"></div><p>Injection, secret and credential filters</p></div>
       <div class="guard" title="Tools are offered only for action requests, checked against the user's group, approved by a manager and executed once per idempotency key."><span class="idx">05</span><b>Action control</b><div class="value" id="h-actions"></div><p>Approval and idempotency</p></div>
     </div>
-    <div id="perimeter" hidden></div>
+    <div id="perimeter">
+      <div class="seal waiting" id="seal"></div>
+      <div class="proof">
+        <div>
+          <h3>Try any address</h3>
+          <p class="lede">Pick a site. It is tried from inside the cluster and from your own browser.</p>
+          <form id="try-form"><input id="try-target" placeholder="wikipedia.org" autocomplete="off" spellcheck="false" aria-label="Address to try" maxlength="300"><button class="btn" type="submit">Try it</button></form>
+          <div id="try-result"></div>
+        </div>
+        <div>
+          <h3>The rule doing it</h3>
+          <p class="lede" id="policy-when">Reading from Kubernetes…</p>
+          <ul class="policies" id="policy-list"></ul>
+        </div>
+        <div>
+          <h3>See it fail</h3>
+          <p class="lede">This console cannot open the boundary. A cluster admin can, from a terminal:</p>
+          <pre><code>scripts/egress-window.sh open</code></pre>
+          <p>Within about 10 s the new rule appears here in red and the check above turns red by itself. Seal it again with:</p>
+          <pre><code>scripts/egress-window.sh close</code></pre>
+        </div>
+      </div>
+    </div>
   </section>
   <div class="grid stage">
     <section class="panel">
@@ -472,7 +518,9 @@ const EVENT_TEXT = {
   "chaos.flood-started": (d) => [`Flood started: ${d.documents} uploads, ${d.questions} questions`, "chaos"],
   "chaos.flood-finished": (d) => [`Flood finished: ${floodSummary(d.responses || {})}`, "info"],
   "ops.reconciler-triggered": () => ["Reconciler run requested", "info"],
-  "ops.egress-check": (d) => [`Egress check: ${d.blocked} of ${d.total} outside services blocked${d.reachable.length ? ` · reachable: ${d.reachable.join(", ")}` : ""}`, d.reachable.length ? "chaos" : "heal"],
+  "ops.egress-check": (d) => [d.target
+    ? `Tried ${d.target} from inside the cluster: ${d.reachable.length ? "it got out" : "stopped"}`
+    : `Egress check${d.origin?.pod ? ` from ${d.origin.pod}` : ""}: ${d.total - d.blocked} of ${d.total} requests left the cluster`, d.reachable.length ? "chaos" : "heal"],
 };
 
 const seenEvents = new Set();
@@ -545,7 +593,7 @@ function stat(name, value, hint, tone = "", dot = false) {
 }
 
 function lastEgressCheck(state) {
-  const event = state.events.find((item) => item.kind === "ops.egress-check");
+  const event = state.events.find((item) => item.kind === "ops.egress-check" && !item.detail.target);
   return event ? { ...event.detail, at: new Date(event.at) } : null;
 }
 
@@ -579,19 +627,63 @@ function perimeterPicture(check) {
 }
 
 function renderPerimeter(check) {
-  const box = $("perimeter");
-  box.hidden = !check;
-  if (!check) return;
+  const box = $("seal");
+  box.classList.toggle("waiting", !check);
+  if (!check) {
+    box.replaceChildren(el("div", { class: "say" }, el("b", {}, "Checking the boundary…"), el("p", {}, "The first check runs as soon as this page opens.")));
+    return;
+  }
   const left = check.total - check.blocked;
   box.classList.toggle("open", left > 0);
+  const where = check.origin?.pod
+    ? [" from inside pod ", el("code", {}, check.origin.pod), check.origin.node ? [" on ", el("code", {}, check.origin.node)] : ""].flat()
+    : [" from inside the cluster"];
   const say = el("div", { class: "say" },
     el("b", {}, `${left} ${left === 1 ? "request" : "requests"} left the cluster`),
-    el("p", {}, left
-      ? `${left} of ${check.total} test connections got out. The default-deny network policy is not in force. Checked ${ago(check.at)}.`
-      : `Antara tried ${check.total} outside connections from inside the cluster, and the network boundary stopped all ${check.total}. Checked ${ago(check.at)}.`));
+    el("p", {}, `Checked ${ago(check.at)}`, ...where, ". ", left
+      ? `${left} of ${check.total} test connections to outside AI services got out. Something is letting traffic leave.`
+      : `It tried ${check.total} outside AI services and the cluster network stopped every one. This runs by itself every 5 minutes and whenever the rules change.`));
   const picture = document.createElement("div");
   picture.innerHTML = perimeterPicture(check);
   box.replaceChildren(picture.firstElementChild, say);
+}
+
+function renderPolicies(view) {
+  $("policy-when").textContent = `Read from the Kubernetes API at ${clock()}. ${view.sealed ? "Nothing here lets traffic reach the internet." : view.default_deny ? "One rule lets traffic reach the internet." : "There is no default-deny rule."}`;
+  $("policy-list").replaceChildren(...[...view.policies].sort((a, b) => (a.allows.length > 0) - (b.allows.length > 0)).map((policy) => el("li", { class: policy.opens ? "opens" : "" },
+    el("code", {}, policy.name), ` · ${policy.applies_to}`,
+    el("small", {}, policy.allows.length ? `May reach: ${policy.allows.join(", ")}` : "Blocks all outgoing traffic"))));
+}
+
+async function browserReach(host, port) {
+  const started = performance.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    await fetch(`${port === 80 ? "http" : "https"}://${host}/`, { mode: "no-cors", cache: "no-store", signal: controller.signal });
+    return { ok: true, ms: Math.round(performance.now() - started) };
+  } catch {
+    return { ok: false, ms: Math.round(performance.now() - started) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function renderTry(check, browser) {
+  const result = check.results[0];
+  const inside = result.reachable
+    ? el("span", { class: "escaped" }, `Got out in ${Math.round(result.ms)} ms`)
+    : el("span", { class: "stopped" }, result.address ? (result.ms < 1 ? "Stopped in under 1 ms" : `Stopped after ${Math.round(result.ms)} ms`) : "Stopped: the name did not resolve");
+  const outside = browser.ok
+    ? el("span", {}, `Reached in ${browser.ms} ms`)
+    : el("span", {}, "Could not reach it either");
+  $("try-result").replaceChildren(el("dl", { class: "vantage" },
+    el("dt", {}, "Inside the cluster"),
+    el("dd", {}, inside, el("small", {}, `${result.host}${result.address ? ` → ${result.address}` : ""} · ${result.detail} · pod ${check.origin.pod}`)),
+    el("dt", {}, "Your browser"),
+    el("dd", {}, outside, el("small", {}, browser.ok
+      ? "The site is up and your network reaches it, so only the cluster is blocking it."
+      : "Your browser could not reach it, so this result proves nothing. Try another site."))));
 }
 
 const ghosts = new Map();
@@ -772,6 +864,7 @@ function render(state) {
   $("h-network").textContent = !egress ? "Not checked" : sealed ? "0 requests left" : `${egress.total - egress.blocked} requests left`;
   $("h-network").classList.toggle("alert", Boolean(egress && !sealed));
   renderPerimeter(egress);
+  watchEgress(egress);
   $("h-access").textContent = `${h.searches || 0} filtered searches`;
   $("h-grounded").textContent = `${h["answered-from-sources"] || 0} grounded · ${h["refused-ungrounded"] || 0} refused`;
   $("h-filtered").textContent = `${h["secrets-redacted"] || 0} redactions · ${h["injection-stripped"] || 0} injections`;
@@ -898,7 +991,15 @@ $("chaos").addEventListener("click", async (event) => {
   }
 });
 
-$("prove").addEventListener("click", async () => {
+const AUTO_CHECK_MS = 5 * 60 * 1000;
+const POLICY_MS = 10 * 1000;
+let checking = false;
+let policyAt = 0;
+let policySealed = null;
+
+async function runEgressCheck() {
+  if (checking) return;
+  checking = true;
   const button = $("prove");
   button.disabled = true;
   button.textContent = "Checking…";
@@ -907,8 +1008,43 @@ $("prove").addEventListener("click", async () => {
   } catch (error) {
     $("notice").textContent = error.message;
   } finally {
+    checking = false;
     button.disabled = false;
-    button.textContent = "Run egress check";
+    button.textContent = "Check now";
+    refresh();
+  }
+}
+
+async function watchEgress(last) {
+  if (!last || Date.now() - last.at.getTime() > AUTO_CHECK_MS) runEgressCheck();
+  if (Date.now() - policyAt < POLICY_MS) return;
+  policyAt = Date.now();
+  try {
+    const view = await call("/ops/egress-policy");
+    renderPolicies(view);
+    if (policySealed !== null && view.sealed !== policySealed) runEgressCheck();
+    policySealed = view.sealed;
+  } catch (error) {
+    $("policy-when").textContent = `Could not read the rules: ${error.message}`;
+  }
+}
+
+$("prove").addEventListener("click", runEgressCheck);
+
+$("try-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = event.submitter || $("try-form").querySelector("button");
+  const target = $("try-target").value.trim() || $("try-target").placeholder;
+  button.disabled = true;
+  $("try-result").replaceChildren(el("p", { class: "lede" }, `Trying ${target}…`));
+  try {
+    const check = await call("/ops/egress-check", { target });
+    const result = check.results[0];
+    renderTry(check, await browserReach(result.host, result.port));
+  } catch (error) {
+    $("try-result").replaceChildren(el("div", { class: "error" }, error.message));
+  } finally {
+    button.disabled = false;
     refresh();
   }
 });
