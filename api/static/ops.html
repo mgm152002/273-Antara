@@ -213,6 +213,8 @@
   .nodecard .pill { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; vertical-align: 1px; background: var(--ok-tint); color: var(--ok); }
   .nodecard.drained { border-color: var(--warn); }
   .nodecard.drained .pill { background: var(--warn-tint); color: var(--warn); }
+  .nodecard.off { border-style: dashed; opacity: .75; }
+  .nodecard.off .pill { background: var(--hair); color: var(--muted); }
   .nodecard.down { border-color: var(--bad); background: var(--bad-tint); }
   .nodecard.down .pill { background: var(--bad); color: var(--panel); }
   .nodecard.down .num { background: var(--bad); }
@@ -385,7 +387,7 @@ async function call(path, body) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.detail || response.statusText);
+  if (!response.ok) throw Object.assign(new Error(data.detail || response.statusText), { status: response.status });
   return data;
 }
 
@@ -395,7 +397,10 @@ function clock(date = new Date()) {
 
 function ago(date) {
   const seconds = Math.max(0, Math.round((Date.now() - date.getTime()) / 1000));
-  return seconds < 90 ? `${seconds} s ago` : `${Math.round(seconds / 60)} min ago`;
+  if (seconds < 90) return `${seconds} s ago`;
+  if (seconds < 5400) return `${Math.round(seconds / 60)} min ago`;
+  if (seconds < 129600) return `${Math.round(seconds / 3600)} h ago`;
+  return `${Math.round(seconds / 86400)} days ago`;
 }
 
 function waitingQuestions(state) {
@@ -536,7 +541,10 @@ function egressStat(state) {
   const check = lastEgressCheck(state);
   if (!check) return stat("Egress", "Not checked", "Run egress check", "");
   const sealed = check.blocked === check.total;
-  return stat("Egress", sealed ? "Blocked" : "Open", `${check.blocked}/${check.total} external endpoints refused · ${ago(check.at)}`, sealed ? "sealed" : "bad", true);
+  const detail = sealed
+    ? `No network traffic leaves the cluster · ${check.blocked}/${check.total} outside services refused · ${ago(check.at)}`
+    : `${check.total - check.blocked} of ${check.total} outside services reachable · ${ago(check.at)}`;
+  return stat("Egress", sealed ? "Nothing goes out" : "Traffic can leave", detail, sealed ? "sealed" : "bad", true);
 }
 
 const ghosts = new Map();
@@ -545,6 +553,7 @@ const GHOST_MS = 6000;
 const nodeIndex = new Map();
 const NODE_ORDER = ["api", "gateway", "agent", "tools", "ingest-cpu", "ingest-gpu", "reconciler", "temporal", "temporal-db", "app-db", "object-store", "ollama", "otel-collector", "signoz", "temporal-ui"];
 const nodeDown = new Set();
+let nodesOff = 0;
 
 function podSquares(app, pods) {
   const squares = pods.map((pod) => {
@@ -584,6 +593,7 @@ function mapNode(app, role, pods, extra = [], desired = 2, max = 0) {
 function renderNodes(state) {
   nodeIndex.clear();
   nodeDown.clear();
+  nodesOff = state.nodes.filter((node) => !node.ready && !node.schedulable).length;
   state.nodes.forEach((node, index) => {
     nodeIndex.set(node.name, index + 1);
     if (!node.ready) nodeDown.add(node.name);
@@ -592,8 +602,9 @@ function renderNodes(state) {
   const order = NODE_ORDER;
   $("nodes").replaceChildren(...state.nodes.map((node, index) => {
     const here = state.pods.filter((pod) => pod.node === node.name && !pod.terminating);
-    const status = !node.ready ? "down" : !node.schedulable ? "drained" : "";
-    const label = !node.ready ? "Not responding" : !node.schedulable ? "Drained" : "Ready";
+    const off = !node.ready && !node.schedulable;
+    const status = off ? "off" : !node.ready ? "down" : !node.schedulable ? "drained" : "";
+    const label = off ? "Switched off" : !node.ready ? "Not responding" : !node.schedulable ? "Drained" : "Ready";
     const role = node.control_plane ? "Control plane · database primaries" : "Worker · database standbys";
     const byApp = new Map();
     for (const pod of here) byApp.set(pod.app, [...(byApp.get(pod.app) || []), pod]);
@@ -611,7 +622,7 @@ function renderNodes(state) {
         el("div", { class: "title" }, `Node ${index + 1}`, el("span", { class: "pill" }, label)),
         el("div", { class: "count" }, String(node.ready ? here.length : 0), el("small", {}, "pods")),
         el("div", { class: "meta" }, `${role} · ${node.name}`)),
-      el("div", { class: "nchips" }, ...(chips.length ? chips : [el("span", { class: "empty-node" }, node.ready ? "No pods placed here" : "Its pods are being moved to the other node")])));
+      el("div", { class: "nchips" }, ...(chips.length ? chips : [el("span", { class: "empty-node" }, off ? "Switched off on purpose: every service runs one copy on the other node" : node.ready ? "No pods placed here" : "Its pods are being moved to the other node")])));
   }));
 }
 
@@ -629,7 +640,7 @@ function renderMap(state, podsByApp, queues, rates) {
   const worker = (service) => mapNode(service.app, service.role, pods(service.app), [
     el("div", { class: "metrics" }, metric("Queued", backlog(service.queue)), metric("Throughput", `${rate(service.app).toFixed(2)}/s`)),
     ...waiting(service),
-  ], service.min || 2, service.max || 0);
+  ], Math.max(1, (service.min || 2) - nodesOff), service.max || 0);
   const maxBacklog = Math.max(10, ...state.queues.map((q) => q.backlog || 0));
   const busy = state.queues.some((q) => q.backlog) || Object.values(rates).some((r) => r >= 0.01);
   const lane = () => el("div", { class: `lane ${busy ? "active" : ""}` });
@@ -640,7 +651,7 @@ function renderMap(state, podsByApp, queues, rates) {
     return el("span", { class: "chipnode" }, ...squares, app);
   });
   $("map").replaceChildren(
-    col("Edge", mapNode("api", "HTTP API · admission (429)", pods("api"), [], 2)),
+    col("Edge", mapNode("api", "HTTP API · admission (429)", pods("api"), [], Math.max(1, 2 - nodesOff))),
     lane(),
     col("Messaging",
       mapNode("temporal", "Durable workflows · task queues", pods("temporal"), [
@@ -708,7 +719,7 @@ function render(state) {
   const egress = lastEgressCheck(state);
   const h = state.counts.harness || {};
   const sealed = egress && egress.blocked === egress.total;
-  $("h-network").textContent = egress ? `${egress.blocked}/${egress.total} endpoints blocked` : "Not checked";
+  $("h-network").textContent = !egress ? "Not checked" : sealed ? `Nothing goes out · ${egress.blocked}/${egress.total} blocked` : `${egress.total - egress.blocked} outside services reachable`;
   $("h-network").classList.toggle("alert", Boolean(egress && !sealed));
   $("h-access").textContent = `${h.searches || 0} filtered searches`;
   $("h-grounded").textContent = `${h["answered-from-sources"] || 0} grounded · ${h["refused-ungrounded"] || 0} refused`;
@@ -721,7 +732,7 @@ function render(state) {
       SERVICES.filter((service) => service.max).map((service) => `${service.app.replace("ingest-", "")} ${(podsByApp.get(service.app) || []).length} of ${service.max}`).join(" · "),
       "Load test", scaledOut ? "active" : ""),
     promise(3, "Load balancing", "Pull-based workers and two API replicas.",
-      `${readyCount("api")} replicas · ${busyPods} busy`, "Load test", busyPods > 1 ? "active" : ""),
+      `${readyCount("api")} replica${readyCount("api") === 1 ? "" : "s"} · ${busyPods} busy`, "Load test", busyPods > 1 ? "active" : ""),
     promise(4, "Backpressure", "HTTP 429 with Retry-After at the API and the model gateway.",
       `${apiRefused + modelRefused} rejected`, "Load test", apiRefused || modelRefused ? "alert" : ""),
     promise(5, "Reliable messaging", "Approval signals are persisted and survive worker restarts.",
@@ -754,6 +765,8 @@ function render(state) {
   }
 }
 
+let forbidden = false;
+
 async function refresh() {
   try {
     const state = await call("/ops/state");
@@ -770,6 +783,7 @@ async function refresh() {
     $("denied").textContent = error.message;
     $("dashboard").hidden = true;
     lastOk = 0;
+    forbidden = error.status === 403;
   }
 }
 
@@ -843,7 +857,7 @@ $("prove").addEventListener("click", async () => {
   }
 });
 
-$("who").addEventListener("change", refresh);
+$("who").addEventListener("change", () => { forbidden = false; refresh(); });
 async function startAuth() {
   const config = await (await fetch("/auth/config")).json();
   document.querySelector(".env").textContent = config.environment;
@@ -859,7 +873,7 @@ setInterval(() => {
 }, 1000);
 startAuth().then(() => {
   refresh();
-  setInterval(refresh, 2000);
+  setInterval(() => { if (!forbidden) refresh(); }, 2000);
 });
 </script>
 </body>
