@@ -16,7 +16,7 @@ async def run_flood(target_url: str, docs: int, questions: int, store: OpsStore,
     latencies: list[float] = []
     semaphore = asyncio.Semaphore(CONCURRENCY)
     async with httpx.AsyncClient(
-        base_url=target_url, headers=service_headers("flood", "employees"), timeout=60
+        base_url=target_url, headers=service_headers("flood", "loadtest"), timeout=60
     ) as client:
         jobs = [bounded(semaphore, upload(client, index, codes, latencies)) for index in range(docs)]
         jobs += [bounded(semaphore, ask(client, codes, latencies)) for _ in range(questions)]

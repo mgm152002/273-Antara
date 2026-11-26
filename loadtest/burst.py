@@ -56,7 +56,7 @@ async def main() -> None:
     parser.add_argument("--questions", type=int, default=50)
     parser.add_argument("--concurrency", type=int, default=50)
     parser.add_argument("--user", default="loadtest")
-    parser.add_argument("--groups", default="employees")
+    parser.add_argument("--groups", default="loadtest")
     args = parser.parse_args()
 
     codes: Counter = Counter()
