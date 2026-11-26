@@ -1,4 +1,6 @@
 import asyncio
+import ipaddress
+import re
 from collections.abc import Awaitable
 from typing import Any
 
@@ -205,16 +207,122 @@ OUTSIDE_SERVICES = (
 )
 
 
-async def check_egress(probe: EgressProbe, store: OpsStore, actor: str) -> list[dict[str, Any]]:
-    outcomes = await asyncio.gather(*(probe.reach(host, port) for host, port in OUTSIDE_SERVICES))
-    results = [
-        {"host": host, "port": port, "reachable": reachable, "detail": detail}
-        for (host, port), (reachable, detail) in zip(OUTSIDE_SERVICES, outcomes, strict=True)
-    ]
-    reachable = [result["host"] for result in results if result["reachable"]]
-    await store.record(
-        "ops.egress-check",
-        actor,
-        {"blocked": len(results) - len(reachable), "total": len(results), "reachable": reachable},
+WEB_PORTS = {"http": 80, "https": 443}
+HOSTNAME = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+EVERYWHERE = "anywhere on the internet"
+CLUSTER_DNS = {"k8s-app": "kube-dns"}
+
+
+class EgressTargetError(Exception):
+    pass
+
+
+def parse_egress_target(text: str) -> tuple[str, int]:
+    value = text.strip().lower()
+    port = WEB_PORTS["https"]
+    if "://" in value:
+        scheme, value = value.split("://", 1)
+        if scheme not in WEB_PORTS:
+            raise EgressTargetError("Use a web address (http or https)")
+        port = WEB_PORTS[scheme]
+    host = value.split("/", 1)[0]
+    if host.count(":") == 1:
+        host, typed_port = host.split(":")
+        if typed_port not in {str(number) for number in WEB_PORTS.values()}:
+            raise EgressTargetError("Only web ports 80 and 443 can be tried")
+        port = int(typed_port)
+    if not HOSTNAME.match(host):
+        raise EgressTargetError("Type a host name such as example.com, or a public IP address")
+    return host, port
+
+
+async def _attempt(probe: EgressProbe, host: str, port: int, address: str | None) -> dict[str, Any]:
+    if address is None:
+        reachable, detail, ms = False, "name did not resolve", 0.0
+    else:
+        reachable, detail, ms = await probe.connect(address, port)
+    return {"host": host, "port": port, "address": address, "reachable": reachable, "detail": detail, "ms": ms}
+
+
+async def check_egress(
+    probe: EgressProbe, store: OpsStore, actor: str, origin: dict[str, str], target: str | None = None
+) -> dict[str, Any]:
+    targets = [parse_egress_target(target)] if target is not None else list(OUTSIDE_SERVICES)
+    addresses = await asyncio.gather(*(probe.resolve(host) for host, _ in targets))
+    if target is not None and addresses[0] is not None and not ipaddress.ip_address(addresses[0]).is_global:
+        raise EgressTargetError(f"{addresses[0]} is an address inside the network; try a public one")
+    results = await asyncio.gather(
+        *(_attempt(probe, host, port, address) for (host, port), address in zip(targets, addresses, strict=True))
     )
-    return results
+    reachable = [result["host"] for result in results if result["reachable"]]
+    detail: dict[str, Any] = {
+        "blocked": len(results) - len(reachable),
+        "total": len(results),
+        "reachable": reachable,
+        "origin": origin,
+    }
+    if target is not None:
+        detail["target"] = targets[0][0]
+    await store.record("ops.egress-check", actor, detail)
+    return {"origin": origin, "results": list(results), "blocked": detail["blocked"], "total": detail["total"]}
+
+
+def _applies_to(selector: dict[str, Any]) -> str:
+    labels = selector.get("matchLabels") or {}
+    expressions = selector.get("matchExpressions") or []
+    if not labels and not expressions:
+        return "every pod"
+    if not expressions and set(labels) == {"app"}:
+        return f"{labels['app']} pods"
+    if (
+        not labels
+        and len(expressions) == 1
+        and expressions[0].get("key") == "app"
+        and expressions[0].get("operator") == "In"
+    ):
+        return f"{', '.join(expressions[0]['values'])} pods"
+    return "selected pods"
+
+
+def _peer(peer: dict[str, Any]) -> tuple[str, bool]:
+    if "ipBlock" in peer:
+        cidr = peer["ipBlock"]["cidr"]
+        network = ipaddress.ip_network(cidr, strict=False)
+        if network.prefixlen == 0:
+            return EVERYWHERE, True
+        if network.is_private:
+            return f"private network {cidr}", False
+        return f"internet addresses {cidr}", True
+    if "namespaceSelector" in peer:
+        if (peer.get("podSelector") or {}).get("matchLabels") == CLUSTER_DNS:
+            return "the cluster DNS server", False
+        return "pods in other namespaces", False
+    return ("some Antara pods" if peer["podSelector"] else "other Antara pods"), False
+
+
+def explain_egress_policies(items: list[dict[str, Any]]) -> dict[str, Any]:
+    policies = []
+    for item in items:
+        spec = item["spec"]
+        if "Egress" not in spec.get("policyTypes", ["Egress"] if "egress" in spec else []):
+            continue
+        allows, opens = [], False
+        for rule in spec.get("egress", []):
+            peers = [_peer(peer) for peer in rule.get("to", [])] or [(EVERYWHERE, True)]
+            allows += [text for text, _ in peers]
+            opens = opens or any(open_ for _, open_ in peers)
+        policies.append(
+            {
+                "name": item["name"],
+                "since": item["created"],
+                "applies_to": _applies_to(spec.get("podSelector") or {}),
+                "allows": allows,
+                "opens": opens,
+            }
+        )
+    default_deny = any(policy["applies_to"] == "every pod" and not policy["allows"] for policy in policies)
+    return {
+        "policies": policies,
+        "default_deny": default_deny,
+        "sealed": default_deny and not any(policy["opens"] for policy in policies),
+    }

@@ -7,8 +7,10 @@ async def test_probe_reports_a_listening_port_as_reachable_and_a_closed_one_as_b
     server = await asyncio.start_server(lambda reader, writer: writer.close(), "127.0.0.1", 0)
     port = server.sockets[0].getsockname()[1]
     async with server:
-        assert await SocketEgressProbe(timeout=1).reach("127.0.0.1", port) == (True, "connected")
-    assert await SocketEgressProbe(timeout=1).reach("127.0.0.1", port) == (False, "connection refused")
+        reachable, detail, ms = await SocketEgressProbe(timeout=1).connect("127.0.0.1", port)
+        assert (reachable, detail) == (True, "connected") and ms >= 0
+    reachable, detail, _ = await SocketEgressProbe(timeout=1).connect("127.0.0.1", port)
+    assert (reachable, detail) == (False, "connection refused")
 
 
 def test_probe_explains_every_way_a_connection_fails() -> None:
@@ -22,5 +24,12 @@ def test_probe_explains_every_way_a_connection_fails() -> None:
 
 
 async def test_probe_gives_up_after_its_timeout() -> None:
-    reachable, detail = await SocketEgressProbe(timeout=0.2).reach("10.255.255.1", 443)
-    assert (reachable, detail) == (False, "no answer within 0.2 s")
+    reachable, detail, ms = await SocketEgressProbe(timeout=0.2).connect("10.255.255.1", 443)
+    assert (reachable, detail) == (False, "no answer within 0.2 s") and ms >= 150
+
+
+async def test_probe_resolves_names_and_literal_addresses() -> None:
+    probe = SocketEgressProbe(timeout=1)
+    assert await probe.resolve("127.0.0.1") == "127.0.0.1"
+    assert await probe.resolve("localhost") in {"127.0.0.1", "::1"}
+    assert await probe.resolve("no-such-host.invalid") is None

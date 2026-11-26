@@ -1,8 +1,9 @@
 import asyncio
+import socket
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from temporalio.client import Client
 
 from api.auth import current_user
@@ -38,6 +39,10 @@ class OutageRequest(BaseModel):
 
 class GpuLaneRequest(BaseModel):
     down: bool
+
+
+class EgressRequest(BaseModel):
+    target: str | None = Field(default=None, max_length=300)
 
 
 class FloodRequest(BaseModel):
@@ -170,6 +175,17 @@ async def reconcile(
 
 @router.post("/egress-check")
 async def egress_check(
-    user: UserContext = Depends(operator), ops: PostgresOpsStore = Depends(store)
-) -> list[dict[str, Any]]:
-    return await services.check_egress(SocketEgressProbe(), ops, user.user_id)
+    body: EgressRequest | None = None,
+    user: UserContext = Depends(operator),
+    ops: PostgresOpsStore = Depends(store),
+) -> dict[str, Any]:
+    origin = {"pod": socket.gethostname(), "node": settings.node_name}
+    try:
+        return await services.check_egress(SocketEgressProbe(), ops, user.user_id, origin, body and body.target)
+    except services.EgressTargetError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@router.get("/egress-policy", dependencies=[Depends(operator)])
+async def egress_policy() -> dict[str, Any]:
+    return services.explain_egress_policies(await _act(cluster().network_policies()))

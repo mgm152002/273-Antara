@@ -1,5 +1,6 @@
 import asyncio
 import socket
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -71,6 +72,19 @@ class KubernetesCluster:
             response = await client.get(f"/api/v1/namespaces/{self._namespace}/pods")
         items = response.raise_for_status().json()["items"]
         return sorted((_pod_row(item) for item in items), key=lambda pod: (pod["app"], pod["name"]))
+
+    async def network_policies(self) -> list[dict[str, Any]]:
+        async with self._client() as client:
+            response = await client.get(f"/apis/networking.k8s.io/v1/namespaces/{self._namespace}/networkpolicies")
+        items = response.raise_for_status().json()["items"]
+        return [
+            {
+                "name": item["metadata"]["name"],
+                "created": item["metadata"].get("creationTimestamp", ""),
+                "spec": item["spec"],
+            }
+            for item in items
+        ]
 
     async def delete_pod(self, name: str) -> None:
         async with self._client() as client:
@@ -299,15 +313,28 @@ class SocketEgressProbe:
     def __init__(self, timeout: float = 3.0) -> None:
         self._timeout = timeout
 
-    async def reach(self, host: str, port: int) -> tuple[bool, str]:
+    async def resolve(self, host: str) -> str | None:
+        loop = asyncio.get_running_loop()
         try:
-            _, writer = await asyncio.wait_for(asyncio.open_connection(host, port), self._timeout)
+            found = await asyncio.wait_for(loop.getaddrinfo(host, None, type=socket.SOCK_STREAM), self._timeout)
+        except (OSError, TimeoutError):
+            return None
+        return found[0][4][0]
+
+    async def connect(self, address: str, port: int) -> tuple[bool, str, float]:
+        started = time.perf_counter()
+        try:
+            _, writer = await asyncio.wait_for(asyncio.open_connection(address, port), self._timeout)
         except TimeoutError:
-            return False, f"no answer within {self._timeout:g} s"
+            return False, f"no answer within {self._timeout:g} s", self._elapsed(started)
         except OSError as error:
-            return False, self.explain(error)
+            return False, self.explain(error), self._elapsed(started)
         writer.close()
-        return True, "connected"
+        return True, "connected", self._elapsed(started)
+
+    @staticmethod
+    def _elapsed(started: float) -> float:
+        return round((time.perf_counter() - started) * 1000, 1)
 
     @staticmethod
     def explain(error: OSError) -> str:

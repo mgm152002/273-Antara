@@ -202,34 +202,224 @@ def test_floods_are_bounded() -> None:
 
 
 class Probe:
-    def __init__(self, open_hosts: set[str]) -> None:
+    def __init__(self, open_hosts: set[str], addresses: dict[str, str | None] | None = None) -> None:
         self.open_hosts = open_hosts
-        self.tried: list[tuple[str, int]] = []
+        self.addresses = addresses or {}
+        self.connected: list[tuple[str, int]] = []
 
-    async def reach(self, host: str, port: int) -> tuple[bool, str]:
-        self.tried.append((host, port))
-        return (True, "connected") if host in self.open_hosts else (False, "connection refused")
+    async def resolve(self, host: str) -> str | None:
+        return self.addresses.get(host, "203.0.113.7")
 
-
-async def test_egress_check_tries_every_outside_ai_service_and_records_the_result() -> None:
-    store, probe = Store(), Probe(set())
-    results = await services.check_egress(probe, store, "erin")
-    assert [result["host"] for result in results] == [host for host, _ in services.OUTSIDE_SERVICES]
-    assert all(result["reachable"] is False for result in results)
-    assert store.recorded == [
-        (
-            "ops.egress-check",
-            "erin",
-            {"blocked": len(services.OUTSIDE_SERVICES), "total": len(services.OUTSIDE_SERVICES), "reachable": []},
+    async def connect(self, address: str, port: int) -> tuple[bool, str, float]:
+        self.connected.append((address, port))
+        host = next((name for name, value in self.addresses.items() if value == address), address)
+        return (
+            (True, "connected", 41.0)
+            if host in self.open_hosts or address in self.open_hosts
+            else (
+                False,
+                "connection refused",
+                2.0,
+            )
         )
+
+
+ORIGIN = {"pod": "api-7d9-x2", "node": "antara-server"}
+
+
+async def test_egress_check_tries_every_outside_ai_service_from_a_named_pod_and_records_the_result() -> None:
+    store, probe = Store(), Probe(set())
+    check = await services.check_egress(probe, store, "erin", ORIGIN)
+    assert [result["host"] for result in check["results"]] == [host for host, _ in services.OUTSIDE_SERVICES]
+    assert all(result["reachable"] is False for result in check["results"])
+    assert check["results"][0] == {
+        "host": "api.openai.com",
+        "port": 443,
+        "address": "203.0.113.7",
+        "reachable": False,
+        "detail": "connection refused",
+        "ms": 2.0,
+    }
+    total = len(services.OUTSIDE_SERVICES)
+    assert check["origin"] == ORIGIN and check["blocked"] == total and check["total"] == total
+    assert store.recorded == [
+        ("ops.egress-check", "erin", {"blocked": total, "total": total, "reachable": [], "origin": ORIGIN})
     ]
 
 
 async def test_egress_check_names_any_outside_service_that_was_reachable() -> None:
     store = Store()
-    await services.check_egress(Probe({"huggingface.co"}), store, "erin")
+    await services.check_egress(Probe({"huggingface.co"}, {"huggingface.co": "198.51.100.9"}), store, "erin", ORIGIN)
     detail = store.recorded[0][2]
     assert detail["reachable"] == ["huggingface.co"] and detail["blocked"] == detail["total"] - 1
+
+
+async def test_a_name_that_does_not_resolve_counts_as_blocked_without_a_connection() -> None:
+    probe = Probe(set(), {"api.openai.com": None})
+    check = await services.check_egress(probe, Store(), "erin", ORIGIN)
+    first = check["results"][0]
+    assert first["address"] is None and first["reachable"] is False and first["detail"] == "name did not resolve"
+    assert ("api.openai.com", 443) not in probe.connected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("example.com", ("example.com", 443)),
+        ("  Example.COM  ", ("example.com", 443)),
+        ("example.com:80", ("example.com", 80)),
+        ("https://www.wikipedia.org/wiki/Kubernetes", ("www.wikipedia.org", 443)),
+        ("http://example.com", ("example.com", 80)),
+        ("8.8.8.8", ("8.8.8.8", 443)),
+    ],
+)
+def test_a_typed_address_becomes_a_host_and_web_port(text: str, expected: tuple[str, int]) -> None:
+    assert services.parse_egress_target(text) == expected
+
+
+@pytest.mark.parametrize("text", ["", "not a host!", "example.com:22", "example.com:99999", "a" * 254, "ftp://x.com"])
+def test_a_typed_address_that_is_not_a_public_web_address_is_refused(text: str) -> None:
+    with pytest.raises(services.EgressTargetError):
+        services.parse_egress_target(text)
+
+
+async def test_a_typed_address_is_tried_once_from_inside_the_cluster_and_recorded() -> None:
+    store, probe = Store(), Probe(set(), {"example.com": "93.184.215.14"})
+    check = await services.check_egress(probe, store, "erin", ORIGIN, "https://example.com/")
+    assert [result["host"] for result in check["results"]] == ["example.com"]
+    assert probe.connected == [("93.184.215.14", 443)]
+    assert store.recorded[0][2] == {
+        "blocked": 1,
+        "total": 1,
+        "reachable": [],
+        "origin": ORIGIN,
+        "target": "example.com",
+    }
+
+
+@pytest.mark.parametrize("address", ["10.43.0.10", "127.0.0.1", "192.168.5.1", "169.254.169.254", "fd00::1"])
+async def test_a_typed_address_inside_the_network_is_refused_before_any_connection(address: str) -> None:
+    probe = Probe(set(), {"sneaky.example": address})
+    with pytest.raises(services.EgressTargetError):
+        await services.check_egress(probe, Store(), "erin", ORIGIN, "sneaky.example")
+    assert probe.connected == []
+
+
+DEFAULT_DENY = {
+    "name": "default-deny",
+    "created": "2026-11-18T10:00:00Z",
+    "spec": {"podSelector": {}, "policyTypes": ["Ingress", "Egress"]},
+}
+INSIDE = {
+    "name": "allow-egress-inside-cluster",
+    "created": "2026-11-18T10:00:00Z",
+    "spec": {
+        "podSelector": {},
+        "policyTypes": ["Egress"],
+        "egress": [
+            {"to": [{"podSelector": {}}]},
+            {
+                "to": [
+                    {
+                        "namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "kube-system"}},
+                        "podSelector": {"matchLabels": {"k8s-app": "kube-dns"}},
+                    }
+                ],
+                "ports": [{"protocol": "UDP", "port": 53}],
+            },
+        ],
+    },
+}
+API_PRIVATE = {
+    "name": "allow-egress-to-kubernetes-api",
+    "created": "2026-11-18T10:00:00Z",
+    "spec": {
+        "podSelector": {"matchExpressions": [{"key": "app", "operator": "In", "values": ["api"]}]},
+        "policyTypes": ["Egress"],
+        "egress": [{"to": [{"ipBlock": {"cidr": "10.0.0.0/8"}}, {"ipBlock": {"cidr": "192.168.0.0/16"}}]}],
+    },
+}
+INGRESS_ONLY = {
+    "name": "allow-ingress",
+    "created": "2026-11-18T10:00:00Z",
+    "spec": {"podSelector": {}, "policyTypes": ["Ingress"], "ingress": [{"from": [{"podSelector": {}}]}]},
+}
+
+
+def test_the_live_policies_are_explained_in_plain_words_and_the_boundary_is_sealed() -> None:
+    view = services.explain_egress_policies([INGRESS_ONLY, DEFAULT_DENY, INSIDE, API_PRIVATE])
+    assert view["sealed"] is True and view["default_deny"] is True
+    assert view["policies"] == [
+        {
+            "name": "default-deny",
+            "since": "2026-11-18T10:00:00Z",
+            "applies_to": "every pod",
+            "allows": [],
+            "opens": False,
+        },
+        {
+            "name": "allow-egress-inside-cluster",
+            "since": "2026-11-18T10:00:00Z",
+            "applies_to": "every pod",
+            "allows": ["other Antara pods", "the cluster DNS server"],
+            "opens": False,
+        },
+        {
+            "name": "allow-egress-to-kubernetes-api",
+            "since": "2026-11-18T10:00:00Z",
+            "applies_to": "api pods",
+            "allows": ["private network 10.0.0.0/8", "private network 192.168.0.0/16"],
+            "opens": False,
+        },
+    ]
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        {"to": [{"ipBlock": {"cidr": "0.0.0.0/0"}}]},
+        {"to": [{"ipBlock": {"cidr": "8.8.8.0/24"}}]},
+        {"ports": [{"port": 443}]},
+        {},
+    ],
+)
+def test_a_policy_that_lets_traffic_reach_the_internet_breaks_the_seal(rule: dict[str, Any]) -> None:
+    window = {
+        "name": "egress-open-window",
+        "created": "2026-11-26T12:00:00Z",
+        "spec": {"podSelector": {"matchLabels": {"app": "agent"}}, "policyTypes": ["Egress"], "egress": [rule]},
+    }
+    view = services.explain_egress_policies([DEFAULT_DENY, window])
+    opened = view["policies"][1]
+    assert view["sealed"] is False and opened["opens"] is True and opened["applies_to"] == "agent pods"
+    assert any("internet" in allowed for allowed in opened["allows"])
+
+
+def test_without_a_default_deny_policy_the_boundary_is_not_sealed() -> None:
+    view = services.explain_egress_policies([INSIDE])
+    assert view["sealed"] is False and view["default_deny"] is False
+
+
+def test_unusual_selectors_and_peers_are_still_described() -> None:
+    odd = {
+        "name": "odd",
+        "created": "",
+        "spec": {
+            "podSelector": {"matchLabels": {"tier": "web"}},
+            "policyTypes": ["Egress"],
+            "egress": [
+                {
+                    "to": [
+                        {"namespaceSelector": {"matchLabels": {"team": "x"}}},
+                        {"podSelector": {"matchLabels": {"a": "b"}}},
+                    ]
+                }
+            ],
+        },
+    }
+    policy = services.explain_egress_policies([DEFAULT_DENY, odd])["policies"][1]
+    assert policy["applies_to"] == "selected pods"
+    assert policy["allows"] == ["pods in other namespaces", "some Antara pods"]
 
 
 async def test_all_agent_workers_are_stopped_and_restored_through_keda() -> None:

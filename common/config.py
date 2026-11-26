@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     model_catalog_url: str = ""
     pinned_model_digests: dict[str, str] = {}
     k8s_namespace: str = "antara"
+    node_name: str = ""
     chaos_enabled: bool = False
     ops_target_url: str = "http://api:8000"
     reconcile_every_seconds: int = 120
