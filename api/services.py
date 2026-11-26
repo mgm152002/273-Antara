@@ -98,6 +98,14 @@ async def readable_document(document_id: str, user: UserContext, catalog: Docume
     return document
 
 
+def may_delete(user: UserContext, document: dict[str, Any]) -> bool:
+    return bool(PUBLISHER_GROUPS.intersection(user.groups)) or document.get("owner_id") == user.user_id
+
+
+def mark_deletable(user: UserContext, documents: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [{**document, "can_delete": may_delete(user, document)} for document in documents]
+
+
 async def authorize_delete(document_id: str, user: UserContext, catalog: DocumentCatalog) -> None:
     document = await catalog.get(document_id)
     if document is None or document["deleted"]:
@@ -106,7 +114,7 @@ async def authorize_delete(document_id: str, user: UserContext, catalog: Documen
         return
     if not may_read_document(user, document["groups"]):
         raise NotFoundError("Document not found")
-    if document["owner_id"] != user.user_id:
+    if not may_delete(user, document):
         raise ForbiddenError("Only the owner, operators or security leads can delete this document")
 
 

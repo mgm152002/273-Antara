@@ -169,3 +169,11 @@ async def test_trace_summaries_accept_only_real_trace_ids_and_report_missing_tra
     with pytest.raises(services.NotFoundError):
         await services.trace_summary("f" * 32, traces)
     assert traces.asked == [trace_id, "f" * 32]
+
+
+def test_listed_documents_say_whether_the_user_may_delete_them() -> None:
+    documents = [{"document_id": "d1", "owner_id": "dave"}, {"document_id": "d2", "owner_id": "alice"}]
+    assert [d["can_delete"] for d in services.mark_deletable(ALICE, documents)] == [False, True]
+    assert [d["can_delete"] for d in services.mark_deletable(CAROL, documents)] == [False, False]
+    assert [d["can_delete"] for d in services.mark_deletable(DAVE, documents)] == [True, True]
+    assert [d["can_delete"] for d in services.mark_deletable(ERIN, documents)] == [True, True]

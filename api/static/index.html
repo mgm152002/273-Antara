@@ -735,7 +735,9 @@ async function loadDocs() {
     const list = el("ul", { class: "doclist" });
     for (const doc of docs) {
       const remove = el("button", { class: "remove", title: `Delete ${doc.title}`, "aria-label": `Delete ${doc.title}` }, icon(ICONS.trash, 14));
+      remove.hidden = !doc.can_delete;
       remove.addEventListener("click", async () => {
+        if (!confirm(`Delete "${readable(doc.title)}"? Its file, search index and cached answers are removed for everyone.`)) return;
         $("docs-error").textContent = "";
         try { await api(`/documents/${doc.document_id}`, { method: "DELETE" }); } catch (error) { $("docs-error").textContent = error.message; }
         loadDocs();

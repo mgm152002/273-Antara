@@ -44,7 +44,8 @@ class PostgresDocumentCatalog:
             rows = await (
                 await conn.execute(
                     "SELECT d.document_id::text, d.title, v.status, v.version_number, d.created_at, "
-                    "array(SELECT group_name FROM document_acl a WHERE a.document_id = d.document_id ORDER BY 1) "
+                    "array(SELECT group_name FROM document_acl a WHERE a.document_id = d.document_id ORDER BY 1), "
+                    "d.owner_id "
                     "FROM documents d "
                     "JOIN LATERAL (SELECT status, version_number FROM document_versions "
                     "WHERE document_id = d.document_id ORDER BY version_number DESC LIMIT 1) v ON true "
@@ -63,6 +64,7 @@ class PostgresDocumentCatalog:
                 "version_number": row[3],
                 "created_at": row[4].isoformat(),
                 "groups": row[5],
+                "owner_id": row[6],
             }
             for row in rows
         ]

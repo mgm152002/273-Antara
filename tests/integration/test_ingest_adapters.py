@@ -66,9 +66,8 @@ async def test_deletion_removes_chunks_and_hides_the_document(db) -> None:
 
 async def test_catalog_lists_by_group_and_reports_missing_documents(db) -> None:
     await ingest(db, PUBLIC, ["contractors"], hot=1)
-    assert [doc["document_id"] for doc in await PostgresDocumentCatalog(db).list_for_groups(["contractors"])] == [
-        PUBLIC[0]
-    ]
+    listed = await PostgresDocumentCatalog(db).list_for_groups(["contractors"])
+    assert [(doc["document_id"], doc["owner_id"]) for doc in listed] == [(PUBLIC[0], "alice")]
     assert await PostgresDocumentCatalog(db).list_for_groups(["employees"]) == []
     assert await PostgresDocumentCatalog(db).get("missing") is None
     titled = await PostgresDocumentCatalog(db).list_for_groups(["contractors"], title=f"{PUBLIC[0]}.md")

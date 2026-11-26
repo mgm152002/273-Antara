@@ -392,7 +392,13 @@ class FakeCatalog:
 
     async def list_for_groups(self, groups: list[str], title: str | None = None) -> list[dict[str, Any]]:
         self.listed = (groups, title)
-        return []
+        return [
+            dict(document)
+            for document in self.documents.values()
+            if not document.get("deleted")
+            and set(groups).intersection(document.get("groups", []))
+            and title in (None, document.get("title"))
+        ]
 
     async def get(self, document_id: str) -> dict[str, Any] | None:
         return self.documents.get(document_id)

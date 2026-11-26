@@ -191,3 +191,10 @@ async def test_auth_config_names_the_environment_and_lists_users_only_in_passwor
     monkeypatch.setattr(settings, "login_users", {"erin": {}, "alice": {}})
     config = (await client.get("/auth/config")).json()
     assert config["environment"] == "aws · k3s" and config["users"] == ["alice", "erin"]
+
+
+async def test_the_document_list_marks_what_each_user_may_delete(client: httpx.AsyncClient) -> None:
+    listed = (await client.get("/documents", headers=ALICE)).json()
+    assert [(d["document_id"], d["can_delete"]) for d in listed] == [("handbook", True)]
+    listed = (await client.get("/documents", headers=DAVE)).json()
+    assert sorted((d["document_id"], d["can_delete"]) for d in listed) == [("handbook", True), ("secret", True)]

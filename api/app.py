@@ -229,7 +229,7 @@ async def list_documents(
     user: UserContext = Depends(current_user),
     documents: PostgresDocumentCatalog = Depends(catalog),
 ) -> list[dict[str, object]]:
-    return await documents.list_for_groups(user.groups, title)
+    return services.mark_deletable(user, await documents.list_for_groups(user.groups, title))
 
 
 @app.get("/documents/{document_id}")
