@@ -167,7 +167,9 @@
   .upload summary { cursor: pointer; font-size: 13px; color: var(--accent); font-weight: 600; list-style: none; }
   .upload summary::-webkit-details-marker { display: none; }
   .upload form { margin-top: 12px; display: grid; gap: 10px; }
-  .upload input[type=text] { width: 100%; border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 7px 10px; }
+  .upload fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; }
+  .upload fieldset legend { padding: 0; margin-bottom: 6px; }
+  .upload fieldset label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
   .upload input[type=file] { font-size: 12.5px; max-width: 100%; }
   .empty { color: var(--muted); font-size: 13px; }
 </style>
@@ -293,10 +295,9 @@
         <summary>Upload document</summary>
         <form id="upload">
           <input id="file" type="file" accept=".pdf,.txt,.md" required>
-          <div>
-            <label class="label" for="acl">Visible to groups</label>
-            <input id="acl" type="text" value="employees">
-          </div>
+          <fieldset id="acl">
+            <legend class="label">Visible to</legend>
+          </fieldset>
           <div><button class="btn" type="submit">Upload</button></div>
         </form>
         <div id="upload-error" class="error"></div>
@@ -310,6 +311,8 @@ const $ = (id) => document.getElementById(id);
 const terminal = new Set(["COMPLETED", "DENIED", "FAILED", "EXPIRED"]);
 const conversation = [];
 const STRONG_MATCH = 0.6;
+const GROUPS = ["employees", "contractors", "managers", "security-leads", "operators"];
+const PUBLISHERS = ["security-leads", "operators"];
 const docTitles = new Map();
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -715,7 +718,9 @@ $("upload").addEventListener("submit", async (event) => {
   $("upload-error").textContent = "";
   const form = new FormData();
   form.append("file", $("file").files[0]);
-  form.append("groups", $("acl").value);
+  const groups = [...$("acl").querySelectorAll("input:checked")].map((box) => box.value);
+  if (!groups.length) { $("upload-error").textContent = "Choose at least one group that may see the document."; return; }
+  form.append("groups", groups.join(","));
   try {
     await api("/documents", { method: "POST", body: form });
     $("file").value = "";
@@ -810,7 +815,13 @@ async function loadInbox() {
 
 function markClearance() {
   const mine = identity().groups.split(",");
-  $("acl").value = mine.join(",");
+  const publisher = mine.some((group) => PUBLISHERS.includes(group));
+  const options = publisher ? GROUPS : GROUPS.filter((group) => mine.includes(group));
+  $("acl").replaceChildren(el("legend", { class: "label" }, "Visible to"), ...options.map((group) => {
+    const box = el("input", { type: "checkbox", value: group });
+    box.checked = mine.includes(group);
+    return el("label", {}, box, group);
+  }));
   for (const button of document.querySelectorAll(".sample")) {
     const allowed = button.dataset.groups.split(",").some((group) => mine.includes(group));
     button.classList.toggle("locked", !allowed);
