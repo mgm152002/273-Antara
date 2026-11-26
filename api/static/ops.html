@@ -857,6 +857,7 @@ $("prove").addEventListener("click", async () => {
   }
 });
 
+antaraSession.remember($("who"), "antara_ops_user");
 $("who").addEventListener("change", () => { forbidden = false; refresh(); });
 async function startAuth() {
   const config = await (await fetch("/auth/config")).json();

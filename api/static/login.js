@@ -58,6 +58,21 @@
     });
   }
 
+  function readCookie(name) {
+    const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+    return match ? decodeURIComponent(match[1]) : "";
+  }
+
+  window.antaraSession = {
+    remember(select, name) {
+      const saved = readCookie(name);
+      if ([...select.options].some((option) => option.value === saved)) select.value = saved;
+      select.addEventListener("change", () => {
+        document.cookie = `${name}=${encodeURIComponent(select.value)}; path=/; max-age=43200; SameSite=Lax`;
+      });
+    },
+  };
+
   window.antaraLogin = {
     mode: () => state.mode,
     user: () => state.user,

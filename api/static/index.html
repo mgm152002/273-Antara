@@ -847,6 +847,7 @@ $("helpdesk-samples").addEventListener("change", (event) => {
   if (event.target.value) askSample(event.target.value);
   event.target.value = "";
 });
+antaraSession.remember($("who"), "antara_user");
 $("who").addEventListener("change", () => {
   conversation.length = 0;
   $("chat").replaceChildren();
