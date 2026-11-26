@@ -236,6 +236,8 @@
   .podrow .divider { width: 1px; height: 12px; background: var(--line); margin: 0 2px; }
   .metrics { display: flex; gap: 16px; font-size: 11.5px; color: var(--muted); }
   .metrics b { color: var(--ink); font-weight: 600; margin-left: 4px; font-variant-numeric: tabular-nums; }
+  #chaos .more summary { padding: 10px 16px; font-size: 13px; color: var(--muted); cursor: pointer; }
+  #chaos .more[open] summary { border-bottom: 1px solid var(--hair); }
   #chaos .group { padding: 12px 16px 4px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
   .queues { display: grid; gap: 4px; }
   .q { display: grid; grid-template-columns: 74px minmax(0, 1fr) 28px; gap: 6px; align-items: center; font: 11px/1.3 var(--mono); color: var(--soft); }
@@ -291,19 +293,15 @@
       <section class="panel">
         <div class="panel-head"><h2>Chaos experiments</h2><small id="chaos-state"></small></div>
         <div id="chaos">
-          <div class="group">Workers</div>
-          <div class="action"><b>Terminate agent pod</b><p>In-flight requests resume on another pod</p><button class="btn danger" data-action="kill" data-target="agent">Run</button></div>
-          <div class="action"><b id="agents-title">Stop all agent workers</b><p id="agents-hint">No worker answers; questions wait in the queue</p><button class="btn danger" data-action="agents">Run</button></div>
+          <div class="action"><b>Terminate agent pod</b><p>The question in progress resumes on another pod</p><button class="btn danger" data-action="kill" data-target="agent">Run</button></div>
           <div class="action" id="node-row"><b id="node-title">Drain node 2</b><p id="node-hint">Its pods move to node 1; requests keep flowing</p><button class="btn danger" data-action="node">Run</button></div>
-          <div class="action"><b>Terminate ingest pod</b><p>Queued documents are kept</p><button class="btn danger" data-action="kill" data-target="ingest-cpu">Run</button></div>
-          <div class="group">Dependencies</div>
-          <div class="action"><b>Model outage · 30 s</b><p>Calls retry with backoff</p><button class="btn danger" data-action="outage">Run</button></div>
+          <div class="action"><b>Model outage for 30 s</b><p>Model calls retry with backoff until it is back</p><button class="btn danger" data-action="outage">Run</button></div>
           <div class="action"><b id="gpu-title">Disable GPU lane</b><p>Embeddings fall back to CPU after 20 s</p><button class="btn danger" data-action="gpu">Run</button></div>
-          <div class="group">Load</div>
-          <div class="action"><b>Load test</b><p>200 uploads and 50 questions</p><button class="btn danger" data-action="flood">Run</button></div>
-          <div class="group">Data</div>
-          <div class="action"><b>Corrupt vector index</b><p>Reconciler repairs within ~30 s</p><button class="btn danger" data-action="corrupt">Run</button></div>
-          <div class="action"><b>Run reconciler</b><p>Repair stuck documents now</p><button class="btn" data-action="reconcile">Run</button></div>
+          <div class="action"><b>Corrupt vector index</b><p>The reconciler repairs it within about 30 s</p><button class="btn danger" data-action="corrupt">Run</button></div>
+          <div class="action"><b>Load test</b><p>200 uploads and 50 questions at once</p><button class="btn danger" data-action="flood">Run</button></div>
+          <details class="more"><summary>More</summary>
+            <div class="action"><b id="agents-title">Stop all agent workers</b><p id="agents-hint">No worker answers; questions wait in the queue</p><button class="btn danger" data-action="agents">Run</button></div>
+          </details>
         </div>
         <div id="notice" class="notice"></div>
       </section>
@@ -812,7 +810,7 @@ function syncToggles(state) {
   nodeDrained = latest("chaos.node-") === "chaos.node-drained";
   $("node-title").textContent = nodeDrained ? "Restore node 2" : "Drain node 2";
   $("node-hint").textContent = nodeDrained ? "Uncordon and rebalance the request path" : "Its pods move to node 1; requests keep flowing";
-  $("node-row").hidden = state.nodes.length < 2;
+  $("node-row").hidden = state.nodes.length < 2 || (nodesOff > 0 && !nodeDrained);
   $("agents-title").textContent = agentsDown ? "Restore agent workers" : "Stop all agent workers";
   $("agents-hint").textContent = agentsDown ? "Waiting questions are answered once workers return" : "No worker answers; questions wait in the queue";
   $("gpu-title").textContent = gpuDown ? "Restore GPU lane" : "Disable GPU lane";
