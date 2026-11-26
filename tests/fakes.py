@@ -1,5 +1,6 @@
 import copy
 import math
+import uuid
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from typing import Any
@@ -73,15 +74,15 @@ class _Tickets:
         self._state = state
 
     async def create(self, title: str, description: str, priority: str, requester_id: str) -> dict[str, Any]:
-        ticket_id = f"ticket-{len(self._state['tickets']) + 1}"
+        ticket_id = str(uuid.UUID(int=(len(self._state["tickets"]) + 1) << 96))
         self._state["tickets"][ticket_id] = {"title": title, "status": "OPEN", "requester_id": requester_id}
         return {"ticket_id": ticket_id, "status": "OPEN"}
 
-    async def find_for_requester(self, ticket_id: str, requester_id: str) -> dict[str, Any] | None:
-        ticket = self._state["tickets"].get(ticket_id)
-        if ticket is None or ticket["requester_id"] != requester_id:
-            return None
-        return {"ticket_id": ticket_id, "status": ticket["status"], "title": ticket["title"]}
+    async def find_for_requester(self, reference: str, requester_id: str) -> dict[str, Any] | None:
+        for ticket_id, ticket in self._state["tickets"].items():
+            if ticket_id.startswith(reference) and ticket["requester_id"] == requester_id:
+                return {"ticket_id": ticket_id, "status": ticket["status"], "title": ticket["title"]}
+        return None
 
 
 class _Grants:

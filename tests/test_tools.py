@@ -1,4 +1,4 @@
-from agent.tools import schemas
+from agent.tools import REGISTRY, prepare_arguments, schemas
 
 
 def test_schemas_can_be_narrowed_by_name() -> None:
@@ -68,3 +68,10 @@ def test_a_system_the_model_dropped_is_taken_from_the_users_words() -> None:
     assert args["system"] == "Jira" and missing == []
     args, _ = prepare_arguments(spec, {"system": "billing db", "role": "read"}, "read access to the orders database")
     assert args["system"] == "billing db"
+
+
+def test_a_ticket_reference_in_the_message_fills_the_ticket_id() -> None:
+    spec = REGISTRY["get_ticket_status"]
+    found = prepare_arguments(spec, {}, "What is the status of ticket TKT-1a2b3c4d?")
+    assert found == ({"ticket_id": "TKT-1a2b3c4d"}, [])
+    assert prepare_arguments(spec, {}, "status of my ticket please") == ({}, ["ticket_id"])

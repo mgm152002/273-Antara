@@ -126,22 +126,29 @@ async def test_ticket_is_created_once_even_when_the_worker_dies_after_commit() -
     with pytest.raises(ConnectionError):
         await services.execute_tool(request, unit_of_work)
     retried = await services.execute_tool(request, unit_of_work)
-    assert retried.output == {"ticket_id": "ticket-1", "status": "OPEN"}
+    assert retried.output == {"ticket_id": "00000001-0000-0000-0000-000000000000", "status": "OPEN"}
     assert len(unit_of_work.state["tickets"]) == 1
     assert [action for _, action, _ in unit_of_work.audit.entries] == ["tool.create_ticket"]
 
 
 async def test_ticket_status_is_only_visible_to_its_requester() -> None:
     unit_of_work = FakeToolUnitOfWork()
-    await services.execute_tool(tool_request("create_ticket", {"title": "T", "description": "D"}), unit_of_work)
-    mine = await services.execute_tool(
-        tool_request("get_ticket_status", {"ticket_id": "ticket-1"}, key="k2"), unit_of_work
+    created = await services.execute_tool(
+        tool_request("create_ticket", {"title": "T", "description": "D"}), unit_of_work
     )
-    theirs = await services.execute_tool(
-        tool_request("get_ticket_status", {"ticket_id": "ticket-1"}, BOB, key="k3"), unit_of_work
-    )
-    assert mine.output == {"found": True, "ticket_id": "ticket-1", "status": "OPEN", "title": "T"}
-    assert theirs.output == {"found": False}
+    ticket_id = created.output["ticket_id"]
+
+    async def status(reference: str, user: UserContext = ALICE) -> dict:
+        request = tool_request("get_ticket_status", {"ticket_id": reference}, user, key=f"k-{reference}-{user.user_id}")
+        return (await services.execute_tool(request, unit_of_work)).output
+
+    found = {"found": True, "ticket_id": ticket_id, "status": "OPEN", "title": "T"}
+    assert await status(f"TKT-{ticket_id[:8]}") == found
+    assert (await status(ticket_id[:8].upper()))["found"] is True
+    assert (await status(ticket_id))["found"] is True
+    assert await status(f"TKT-{ticket_id[:8]}", BOB) == {"found": False}
+    assert await status("%") == {"found": False}
+    assert await status("TKT-1a2b") == {"found": False}
 
 
 async def test_access_is_granted_for_the_run_with_a_lease_set_by_role() -> None:

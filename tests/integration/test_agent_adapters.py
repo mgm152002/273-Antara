@@ -48,6 +48,7 @@ async def test_ticket_lookup_is_scoped_to_the_requester_and_tolerates_bad_ids(db
         assert (await workspace.tickets.find_for_requester(ticket["ticket_id"], "alice"))["title"] == "Screen"
         assert await workspace.tickets.find_for_requester(ticket["ticket_id"], "bob") is None
         assert await workspace.tickets.find_for_requester("not-a-uuid", "alice") is None
+        assert (await workspace.tickets.find_for_requester(ticket["ticket_id"][:8], "alice"))["title"] == "Screen"
 
 
 async def test_granting_access_marks_the_approved_request_granted(db) -> None:

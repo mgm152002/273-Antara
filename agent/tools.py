@@ -20,6 +20,11 @@ class ToolSpec:
     extract: dict[str, re.Pattern[str]] = field(default_factory=dict)
 
 
+TICKET_REFERENCE = re.compile(
+    r"\b((?:tkt-)?[0-9a-f]{8}(?:-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?)\b", re.IGNORECASE
+)
+TICKET_KEY = re.compile(r"^(?:tkt-)?([0-9a-f]{8}(?:-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?)$")
+
 ACCESS_TARGET = re.compile(r"access to (?:the |our )?(.+?)(?:\s+(?:for|so|because|since|to)\b|[.,?!]|$)", re.IGNORECASE)
 
 FILLER_WORDS = frozenset(
@@ -64,7 +69,10 @@ async def _create_ticket(workspace: ToolWorkspace, request: ToolRequest) -> dict
 
 
 async def _get_ticket_status(workspace: ToolWorkspace, request: ToolRequest) -> dict[str, Any]:
-    ticket = await workspace.tickets.find_for_requester(request.call.arguments["ticket_id"], request.user.user_id)
+    key = TICKET_KEY.match(str(request.call.arguments["ticket_id"]).strip().lower())
+    if key is None:
+        return {"found": False}
+    ticket = await workspace.tickets.find_for_requester(key.group(1), request.user.user_id)
     if ticket is None:
         return {"found": False}
     return {"found": True, **ticket}
@@ -124,7 +132,8 @@ REGISTRY: dict[str, ToolSpec] = {
             },
             allowed_groups=_EVERYONE,
             requires_approval=False,
-            clarify={"ticket_id": "What is the ticket ID?"},
+            extract={"ticket_id": TICKET_REFERENCE},
+            clarify={"ticket_id": "What is the ticket ID? It looks like TKT-1a2b3c4d."},
         ),
         ToolSpec(
             name="request_access",
