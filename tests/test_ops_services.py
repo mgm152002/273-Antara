@@ -278,3 +278,13 @@ async def test_a_single_node_cluster_has_no_worker_node_to_drain() -> None:
     cluster.nodes_list = [{"name": "server", "ready": True, "schedulable": True, "control_plane": True}]
     with pytest.raises(services.NothingToBreakError):
         await services.worker_node(True, cluster, Store(), "erin")
+
+
+async def test_finished_job_pods_are_left_out_of_the_pod_count_and_map() -> None:
+    pods = [
+        {"name": "api-a", "app": "api", "ready": True, "terminating": False, "phase": "Running"},
+        {"name": "migrator", "app": "signoz", "ready": False, "terminating": False, "phase": "Succeeded"},
+    ]
+    state = await services.snapshot(Queues(), Workflows(), Cluster(pods), Model(), Metrics(), Store())
+    assert (state["summary"]["pods_ready"], state["summary"]["pods_total"]) == (1, 1)
+    assert [pod["name"] for pod in state["pods"]] == ["api-a"]

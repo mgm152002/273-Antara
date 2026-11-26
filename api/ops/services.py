@@ -100,7 +100,8 @@ async def snapshot(
     counts, incidents, events = await asyncio.gather(
         store.counts(), store.open_incidents(OPEN_INCIDENTS), store.events(RECENT_EVENTS)
     )
-    pods, recent = pods or [], recent or []
+    pods = [pod for pod in pods or [] if pod.get("phase") != "Succeeded"]
+    recent = recent or []
     return {
         "summary": summarize(pods, queue_rows, recent, counts),
         "queues": queue_rows,
