@@ -252,6 +252,16 @@ class _IncidentWorkspace:
         ).fetchone()
         return row[0]
 
+    async def latest_update(self, incident_id: str) -> str | None:
+        row = await (
+            await self._conn.execute(
+                "SELECT text FROM incident_updates WHERE incident_id = %s ORDER BY created_at DESC, update_id DESC "
+                "LIMIT 1",
+                (incident_id,),
+            )
+        ).fetchone()
+        return None if row is None else row[0]
+
     async def record(self, actor_id: str, action: str, detail: dict[str, Any]) -> None:
         await _record(self._conn, actor_id, action, detail)
 

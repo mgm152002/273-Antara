@@ -178,6 +178,7 @@ class IncidentResult:
     created: bool
     reporter_count: int
     system: str | None = None
+    latest_update: str | None = None
 
 
 @dataclass

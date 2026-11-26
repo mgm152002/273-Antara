@@ -288,12 +288,20 @@ async def report_incident(
         else:
             incident_id, title = match
         count = await workspace.add_report(report.report_id, incident_id, report.reporter.user_id, report.text)
+        latest = None if created else await workspace.latest_update(incident_id)
         await workspace.record(
             report.reporter.user_id,
             "incident.opened" if created else "incident.linked",
             {"incident_id": incident_id, "report_id": report.report_id},
         )
-    return IncidentResult(incident_id=incident_id, title=title, created=created, reporter_count=count, system=system)
+    return IncidentResult(
+        incident_id=incident_id,
+        title=title,
+        created=created,
+        reporter_count=count,
+        system=system,
+        latest_update=latest,
+    )
 
 
 def groups_key(groups: list[str]) -> str:

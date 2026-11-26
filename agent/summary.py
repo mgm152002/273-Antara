@@ -32,7 +32,12 @@ def incident_message(incident: IncidentResult) -> str:
     if incident.created:
         return f"I opened incident {reference} for this. The on-call team will follow up."
     others = incident.reporter_count - 1
+    status = (
+        f"Latest from the service desk: {incident.latest_update}"
+        if incident.latest_update
+        else "Updates will follow there."
+    )
     if others < 1:
-        return f"You already reported this in incident {reference} ({incident.title}). Updates will follow there."
+        return f"You already reported this in incident {reference} ({incident.title}). {status}"
     people = "1 other person has" if others == 1 else f"{others} other people have"
-    return f"This matches incident {reference} ({incident.title}), which {people} reported. Updates will follow there."
+    return f"This matches incident {reference} ({incident.title}), which {people} reported. {status}"

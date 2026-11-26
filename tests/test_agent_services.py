@@ -9,6 +9,7 @@ from common.models import (
     ChunkResult,
     GenerateRequest,
     IncidentReport,
+    IncidentResult,
     Intent,
     ModelTurn,
     RetrieveRequest,
@@ -204,6 +205,21 @@ async def test_similar_incident_reports_merge_and_different_ones_do_not() -> Non
     assert other.created is True and other.incident_id != first.incident_id
     assert retried.incident_id == first.incident_id and retried.reporter_count == 2
     assert len(unit_of_work.state["reports"]) == 3
+
+
+async def test_a_report_that_joins_an_incident_carries_its_latest_update() -> None:
+    model, unit_of_work = FakeModel(), FakeIncidentUnitOfWork()
+
+    async def report(report_id: str, user: str) -> IncidentResult:
+        return await services.report_incident(
+            IncidentReport(report_id, UserContext(user, ["employees"]), "The VPN is down"), model, unit_of_work, 60, 0.8
+        )
+
+    first = await report("r1", "alice")
+    unit_of_work.state["updates"] = {first.incident_id: "Gateway restart under way."}
+    second = await report("r2", "bob")
+    assert first.latest_update is None
+    assert second.latest_update == "Gateway restart under way."
 
 
 def test_groups_key_is_order_and_duplicate_insensitive() -> None:

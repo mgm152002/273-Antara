@@ -197,6 +197,9 @@ class _IncidentWorkspace:
         )
         return incident["count"]
 
+    async def latest_update(self, incident_id: str) -> str | None:
+        return self._state.get("updates", {}).get(incident_id)
+
     async def record(self, actor_id: str, action: str, detail: dict[str, Any]) -> None:
         await self._audit.record(actor_id, action, detail)
 

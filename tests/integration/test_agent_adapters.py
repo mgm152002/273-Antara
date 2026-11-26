@@ -86,6 +86,21 @@ async def test_incidents_merge_by_vector_similarity_inside_the_lock(db) -> None:
     assert await count(db, "SELECT count(*) FROM audit_log WHERE action = 'incident.linked'") == 1
 
 
+async def test_the_latest_service_desk_update_of_an_incident_is_found(db) -> None:
+    unit_of_work = PostgresIncidentUnitOfWork(db)
+    async with unit_of_work.begin_exclusive() as workspace:
+        incident_id = await workspace.open_incident("VPN is down", vector(1), "vpn")
+        assert await workspace.latest_update(incident_id) is None
+    async with db.connection() as conn:
+        for text in ("Investigating", "Moving users to the west gateway"):
+            await conn.execute(
+                "INSERT INTO incident_updates (incident_id, author_id, kind, text) VALUES (%s, 'erin', 'update', %s)",
+                (incident_id, text),
+            )
+    async with unit_of_work.begin_exclusive() as workspace:
+        assert await workspace.latest_update(incident_id) == "Moving users to the west gateway"
+
+
 async def test_cached_answers_expire_when_the_cited_document_is_deleted(db) -> None:
     catalog = PostgresDocumentCatalog(db)
     await catalog.create_upload(

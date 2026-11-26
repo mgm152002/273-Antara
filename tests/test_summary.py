@@ -49,3 +49,20 @@ def test_incident_messages_use_a_short_reference_and_count_reporters_correctly()
     assert incident_message(IncidentResult(incident_id, "VPN is down", created=False, reporter_count=7)).startswith(
         "This matches incident INC-8dd1c866 (VPN is down), which 6 other people have reported."
     )
+
+
+def test_a_reporter_joining_an_incident_sees_the_latest_service_desk_update() -> None:
+    from agent.summary import incident_message
+    from common.models import IncidentResult
+
+    incident = IncidentResult(
+        "8dd1c866-210d-493a-a86d-ffe6afed6686",
+        "VPN is down",
+        created=False,
+        reporter_count=3,
+        latest_update="Moving users to the west gateway.",
+    )
+    assert incident_message(incident) == (
+        "This matches incident INC-8dd1c866 (VPN is down), which 2 other people have reported. "
+        "Latest from the service desk: Moving users to the west gateway."
+    )

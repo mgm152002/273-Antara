@@ -1118,9 +1118,9 @@ function incidentView(incident) {
     ? el("ul", { class: "entries" }, ...incident.updates.map((update) =>
         el("li", { class: update.kind === "resolved" ? "resolved" : "" },
           el("small", {}, `${update.kind === "resolved" ? "Resolved" : "Update"} by ${update.author_id} · ${stamp(update.at)}`), update.text)))
-    : el("p", { class: "muted" }, "No updates yet. Reporters see what you post here on their helpdesk.");
+    : el("p", { class: "muted" }, "No updates yet. Everyone who reports this from now on gets your latest update in their answer.");
   const body = el("div", { class: "dialog-body" }, el("h4", {}, "Reports"), reports, el("h4", {}, "Updates to reporters"), updates);
-  if (resolved) return [head, body, el("div", { class: "dialog-done" }, "This incident is resolved. Its reporters have been told.")];
+  if (resolved) return [head, body, el("div", { class: "dialog-done" }, "This incident is resolved. A new report about this system opens a new incident.")];
   const text = el("textarea", { id: "incident-text", maxlength: "1000", placeholder: "For example: Engineers are restarting the VPN gateway. Next update in 15 minutes." });
   const problem = el("span", { class: "error", role: "alert" });
   const post = el("button", { class: "btn", type: "button" }, "Post update");
