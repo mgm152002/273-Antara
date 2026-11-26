@@ -8,6 +8,7 @@ from typing import Annotated
 
 from fastapi import Cookie, Depends, FastAPI, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from opentelemetry import trace
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from prometheus_client import make_asgi_app
@@ -68,6 +69,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Antara API", lifespan=lifespan)
 app.mount("/metrics", make_asgi_app())
+app.mount("/fonts", StaticFiles(directory=STATIC_DIR / "fonts"), name="fonts")
 app.include_router(ops_router)
 FastAPIInstrumentor.instrument_app(app, excluded_urls="healthz,metrics")
 

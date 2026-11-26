@@ -208,3 +208,9 @@ async def test_deleting_a_document_twice_is_accepted_both_times(client: httpx.As
     second = await client.delete("/documents/handbook", headers=ALICE)
     assert (first.status_code, second.status_code) == (202, 202)
     assert temporal.started == ["delete-handbook"]
+
+
+async def test_the_self_hosted_fonts_are_served_and_nothing_else_from_that_folder(client: httpx.AsyncClient) -> None:
+    font = await client.get("/fonts/hind-400.woff2")
+    assert font.status_code == 200 and font.headers["content-type"] == "font/woff2"
+    assert (await client.get("/fonts/../app.py")).status_code == 404
