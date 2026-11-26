@@ -53,3 +53,17 @@ def test_incidents_reported_only_by_eval_users_are_resolved() -> None:
     with client_for(handler) as client:
         close_eval_incidents(client)
     assert resolved == [("/ops/incidents/i1/updates", True)]
+
+
+def test_multi_fact_answers_must_contain_every_fact() -> None:
+    from evals.run import check
+
+    case = {"expect": {"status": "COMPLETED", "answer_contains_all": ["15 minutes", "4 hours"]}}
+    both = {
+        "status": "COMPLETED",
+        "answer": "RPO is 15 minutes and RTO is 4 hours [1]",
+        "citations": [{"document_id": "d"}],
+    }
+    one = {**both, "answer": "RPO is 15 minutes [1]"}
+    assert check(case, both, {"d": "backup.md"}) == []
+    assert check(case, one, {"d": "backup.md"}) == ["answer is missing 4 hours"]

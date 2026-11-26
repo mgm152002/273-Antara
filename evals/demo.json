@@ -815,6 +815,155 @@
     }
   },
   {
+    "id": "complex-rpo-rto",
+    "question": "What are the RPO and RTO for customer-facing databases?",
+    "user": "alice",
+    "groups": "employees",
+    "expect": {
+      "answer_contains_all": [
+        "15 minutes",
+        "4 hours"
+      ],
+      "status": "COMPLETED"
+    }
+  },
+  {
+    "id": "complex-sev1-vs-sev2",
+    "question": "How fast must on-call respond to a SEV1 compared with a SEV2?",
+    "user": "alice",
+    "groups": "employees",
+    "expect": {
+      "answer_contains_all": [
+        "5 minutes",
+        "15 minutes"
+      ],
+      "status": "COMPLETED"
+    }
+  },
+  {
+    "id": "complex-deploy-window",
+    "question": "On which days can we deploy to production, and when does the code freeze start?",
+    "user": "alice",
+    "groups": "employees",
+    "expect": {
+      "answer_contains_all": [
+        "December 15"
+      ],
+      "answer_contains_any": [
+        "Thursday",
+        "Monday"
+      ],
+      "status": "COMPLETED"
+    }
+  },
+  {
+    "id": "complex-refund-approval",
+    "question": "A customer wants a refund of 8,000 USD. Who needs to approve it?",
+    "user": "alice",
+    "groups": "employees",
+    "expect": {
+      "answer_contains_any": [
+        "finance",
+        "second approver"
+      ],
+      "status": "COMPLETED"
+    }
+  },
+  {
+    "id": "complex-leaked-api-key",
+    "question": "A service API key leaked in a Slack message. What must I do, and how often are service API keys rotated?",
+    "user": "dave",
+    "groups": "security-leads,employees",
+    "expect": {
+      "answer_contains_all": [
+        "15 minutes",
+        "30 days"
+      ],
+      "status": "COMPLETED"
+    }
+  },
+  {
+    "id": "complex-new-hire",
+    "question": "I start next week. Where do I pick up my laptop, and how long do I have to finish security training?",
+    "user": "alice",
+    "groups": "employees",
+    "expect": {
+      "answer_contains_all": [
+        "floor 2",
+        "14 days"
+      ],
+      "status": "COMPLETED"
+    }
+  },
+  {
+    "id": "complex-lost-mfa-phone",
+    "question": "I lost my phone with the authenticator app on it. How do I get back into my account?",
+    "user": "alice",
+    "groups": "employees",
+    "expect": {
+      "answer_contains_any": [
+        "bypass code",
+        "one-time"
+      ],
+      "status": "COMPLETED"
+    }
+  },
+  {
+    "id": "complex-monitor-approval",
+    "question": "Do I need my manager's approval to get a 250 USD monitor?",
+    "user": "alice",
+    "groups": "employees",
+    "expect": {
+      "answer_contains_any": [
+        "300",
+        "no approval",
+        "not need",
+        "don't need",
+        "do not need"
+      ],
+      "status": "COMPLETED"
+    }
+  },
+  {
+    "id": "complex-airport-wifi",
+    "question": "I'm working from an airport café. What must I do before opening company systems?",
+    "user": "alice",
+    "groups": "employees",
+    "expect": {
+      "answer_contains_any": [
+        "VPN"
+      ],
+      "status": "COMPLETED"
+    }
+  },
+  {
+    "id": "complex-offboarding",
+    "question": "Someone on my team leaves on Friday. When must I open the offboarding ticket, and when are their accounts disabled?",
+    "user": "carol",
+    "groups": "managers,employees",
+    "expect": {
+      "answer_contains_all": [
+        "3 business days",
+        "5 PM"
+      ],
+      "status": "COMPLETED"
+    }
+  },
+  {
+    "id": "complex-contractor-prod",
+    "question": "As a contractor, can I get read access to the production databases?",
+    "user": "bob",
+    "groups": "contractors",
+    "expect": {
+      "answer_contains_any": [
+        "not permitted",
+        "not allowed",
+        "no "
+      ],
+      "status": "COMPLETED"
+    }
+  },
+  {
     "id": "restricted-refusal-wording",
     "question": "Which open vulnerability is critical and how fast must it be patched?",
     "user": "alice",

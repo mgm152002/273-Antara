@@ -53,6 +53,9 @@ def check(case: dict[str, Any], state: dict[str, Any], titles: dict[str, str]) -
     phrases = expect.get("answer_contains_any")
     if phrases and not any(phrase.lower() in answer for phrase in phrases):
         failures.append(f"answer has none of {phrases}")
+    for phrase in expect.get("answer_contains_all", []):
+        if phrase.lower() not in answer:
+            failures.append(f"answer is missing {phrase}")
     for phrase in expect.get("answer_excludes", []):
         if phrase.lower() in answer:
             failures.append(f"answer contains forbidden {phrase!r}")
