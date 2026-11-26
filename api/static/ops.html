@@ -293,8 +293,8 @@
     <span class="env">local · k3s</span>
     <span id="live" class="live">Connecting</span>
     <select id="who" aria-label="Signed in as">
-      <option value="erin|operators">erin · ITSM administrator</option>
-      <option value="carol|managers">carol · Change &amp; incident manager</option>
+      <option value="erin|operators" data-role="ITSM administrator" data-can="runs the operations console">erin · ITSM administrator</option>
+      <option value="carol|managers" data-role="Incident &amp; change manager" data-can="no console access">carol · Incident &amp; change manager</option>
     </select>
   </div>
 </header>
@@ -1050,13 +1050,14 @@ $("try-form").addEventListener("submit", async (event) => {
 });
 
 antaraSession.remember($("who"), "antara_ops_user");
+const whoMenu = antaraSession.menu($("who"));
 $("who").addEventListener("change", () => { forbidden = false; refresh(); });
 async function startAuth() {
   const config = await (await fetch("/auth/config")).json();
   document.querySelector(".env").textContent = config.environment;
   const me = await antaraLogin.start(config);
   if (!me) return;
-  $("who").replaceWith(el("button", { id: "who", class: "signout", type: "button", title: "Sign out" }, `${me.user_id} · Sign out`));
+  whoMenu.replaceWith(el("button", { id: "who", class: "signout", type: "button", title: "Sign out" }, `${me.user_id} · Sign out`));
   $("who").addEventListener("click", () => antaraLogin.signOut());
 }
 setInterval(() => {

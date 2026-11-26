@@ -9,9 +9,9 @@ The user picker uses ITSM role names. The access groups behind them are unchange
 | User | ITSM role | Group | Can do |
 | --- | --- | --- | --- |
 | alice | End user | employees | Ask, file tickets, request access |
-| bob | Contractor (end user) | contractors | Ask about public policies only |
-| carol | Change & incident manager | managers | Approve access requests and changes |
-| dave | Security specialist (Tier 2/3) | security-leads | Restricted security runbooks, approve, publish documents |
+| bob | External contractor | contractors | Ask about public policies only |
+| carol | Incident & change manager | managers | Approve access requests and changes |
+| dave | Security specialist | security-leads | Restricted security runbooks, approve, publish documents |
 | erin | ITSM administrator | operators | Operations console, chaos experiments, publish documents |
 
 ## Pre-flight (30 minutes before)

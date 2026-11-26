@@ -46,7 +46,7 @@
 
   main { max-width: 1280px; margin: 0 auto; padding: 20px 24px 40px; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
   @media (max-width: 960px) { main { grid-template-columns: minmax(0, 1fr); padding: 14px; } .top-inner { padding: 0 14px; gap: 12px; } .perimeter { display: none; } }
-  @media (max-width: 640px) { .identity label { display: none; } .nav { margin-left: 0; } .nav a { padding: 0 6px; } .top-inner { gap: 8px; } .identity select { max-width: 130px; } }
+  @media (max-width: 640px) { .identity > span { display: none; } .nav { margin-left: 0; } .nav a { padding: 0 6px; } .top-inner { gap: 8px; } .identity select { max-width: 130px; } }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
   .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); min-height: 44px; }
   .panel-head h2 { margin: 0; font-size: 13px; font-weight: 600; }
@@ -194,12 +194,12 @@
       <button id="logout" class="btn quiet" type="button">Sign out</button>
     </div>
     <div class="identity" id="picker">
-      <label for="who">Signed in as</label>
-      <select id="who">
-        <option value="alice|employees">alice · End user</option>
-        <option value="bob|contractors">bob · Contractor (end user)</option>
-        <option value="carol|managers,employees">carol · Change &amp; incident manager</option>
-        <option value="dave|security-leads,employees">dave · Security specialist (Tier 2/3)</option>
+      <span>Signed in as</span>
+      <select id="who" aria-label="Signed in as">
+        <option value="alice|employees" data-role="End user" data-can="asks questions, files tickets">alice · End user</option>
+        <option value="bob|contractors" data-role="External contractor" data-can="public policies only">bob · External contractor</option>
+        <option value="carol|managers,employees" data-role="Incident &amp; change manager" data-can="approves access requests">carol · Incident &amp; change manager</option>
+        <option value="dave|security-leads,employees" data-role="Security specialist" data-can="restricted security runbooks">dave · Security specialist</option>
       </select>
     </div>
   </div>
@@ -886,6 +886,7 @@ $("helpdesk-samples").addEventListener("change", (event) => {
   event.target.value = "";
 });
 antaraSession.remember($("who"), "antara_user");
+antaraSession.menu($("who"));
 $("who").addEventListener("change", () => {
   conversation.length = 0;
   $("chat").replaceChildren();

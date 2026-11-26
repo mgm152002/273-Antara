@@ -14,6 +14,25 @@
     .signin button { margin-top: 18px; width: 100%; padding: 9px; font: inherit; font-weight: 600; cursor: pointer;
       color: var(--accent-ink, #fff); background: var(--accent); border: 0; border-radius: 6px; }
     .signin .error { margin-top: 10px; min-height: 1.5em; color: var(--bad); font-size: 13px; }
+    .who-menu { position: relative; }
+    .who-native { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+    .who-button { display: inline-flex; align-items: center; gap: 8px; padding: 3px 10px 3px 3px; font: inherit; font-size: 12.5px;
+      color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
+    .who-button:hover { border-color: var(--muted); }
+    .who-button::after { content: ""; width: 10px; height: 6px; margin-left: 2px;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2364748b' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat center; }
+    .who-button .who-text span { color: var(--muted); }
+    .who-face { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+      background: var(--accent-tint); color: var(--accent); font-weight: 600; font-size: 12px; }
+    .who-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 50; min-width: 300px; margin: 0; padding: 6px; list-style: none;
+      background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgb(0 0 0 / .16); }
+    .who-list li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 7px; cursor: pointer; color: var(--ink); }
+    .who-list li:hover, .who-list li:focus-visible { background: var(--hair); outline: none; }
+    .who-list li[aria-selected="true"] { background: var(--accent-tint); }
+    .who-list .who-face { width: 30px; height: 30px; font-size: 13px; }
+    .who-list b { display: block; font-size: 13px; font-weight: 600; }
+    .who-list small { display: block; color: var(--muted); font-size: 12px; }
+    @media (max-width: 640px) { .who-button .who-text span { display: none; } .who-list { min-width: 260px; } }
   `;
   document.head.append(style);
 
@@ -63,7 +82,73 @@
     return match ? decodeURIComponent(match[1]) : "";
   }
 
+  const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+  function menu(select) {
+    const wrap = node("div", { class: "who-menu" });
+    select.before(wrap);
+    select.classList.add("who-native");
+    select.tabIndex = -1;
+    select.setAttribute("aria-hidden", "true");
+    const button = node("button", { type: "button", class: "who-button", "aria-haspopup": "listbox", "aria-expanded": "false" });
+    const list = node("ul", { class: "who-list", role: "listbox", hidden: "" });
+    const options = [...select.options];
+    const person = (option) => capital(option.value.split("|")[0]);
+    const face = (option) => node("span", { class: "who-face", "aria-hidden": "true" }, person(option).charAt(0));
+    const items = options.map((option) => {
+      const item = node("li", { role: "option", tabindex: "-1" }, face(option),
+        node("span", { class: "who-text" }, node("b", {}, option.dataset.role), node("small", {}, `${person(option)} · ${option.dataset.can}`)));
+      item.addEventListener("click", () => choose(option));
+      return item;
+    });
+    list.append(...items);
+    wrap.append(select, button, list);
+
+    function paint() {
+      const option = select.selectedOptions[0] || options[0];
+      button.replaceChildren(face(option), node("span", { class: "who-text" }, node("b", {}, option.dataset.role), node("span", {}, ` · ${person(option)}`)));
+      button.setAttribute("aria-label", `Signed in as ${person(option)}, ${option.dataset.role}. Change user`);
+      items.forEach((item, index) => item.setAttribute("aria-selected", String(options[index] === option)));
+    }
+    function close() {
+      list.hidden = true;
+      button.setAttribute("aria-expanded", "false");
+    }
+    function open() {
+      list.hidden = false;
+      button.setAttribute("aria-expanded", "true");
+      (items[select.selectedIndex] || items[0]).focus();
+    }
+    function choose(option) {
+      close();
+      button.focus();
+      if (select.value === option.value) return;
+      select.value = option.value;
+      select.dispatchEvent(new Event("change"));
+    }
+
+    button.addEventListener("click", () => (list.hidden ? open() : close()));
+    button.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowDown") { event.preventDefault(); open(); }
+    });
+    list.addEventListener("keydown", (event) => {
+      const index = items.indexOf(document.activeElement);
+      if (event.key === "ArrowDown") items[(index + 1) % items.length].focus();
+      else if (event.key === "ArrowUp") items[(index - 1 + items.length) % items.length].focus();
+      else if (event.key === "Enter" || event.key === " ") choose(options[index]);
+      else if (event.key === "Escape") { close(); button.focus(); }
+      else if (event.key === "Tab") close();
+      else return;
+      event.preventDefault();
+    });
+    document.addEventListener("click", (event) => { if (!wrap.contains(event.target)) close(); });
+    select.addEventListener("change", paint);
+    paint();
+    return wrap;
+  }
+
   window.antaraSession = {
+    menu,
     remember(select, name) {
       const saved = readCookie(name);
       if ([...select.options].some((option) => option.value === saved)) select.value = saved;
