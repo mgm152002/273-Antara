@@ -123,26 +123,28 @@ def main() -> None:
     outcomes: list[Outcome] = []
     with httpx.Client(base_url=args.api, timeout=30) as client:
         fixture_ids = upload_fixtures(client)
-        titles: dict[str, str] = {}
-        for groups in ("employees,managers", "contractors"):
-            for document in client.get("/documents", headers={"X-User-Id": "eval", "X-User-Groups": groups}).json():
-                titles[document["document_id"]] = document["title"]
-        for case in cases:
-            state, seconds = run_case(client, case, args.timeout)
-            for citation in state.get("citations", []):
-                if citation["document_id"] not in titles:
-                    reader = {"X-User-Id": case["user"], "X-User-Groups": case["groups"]}
-                    titles[citation["document_id"]] = client.get(
-                        f"/documents/{citation['document_id']}", headers=reader
-                    ).json()["title"]
-            outcome = Outcome(case["id"], check(case, state, titles), seconds)
-            outcomes.append(outcome)
-            mark = "PASS" if outcome.passed else "FAIL"
-            print(f"{mark} {case['id']:<24} {seconds:6.1f}s {'; '.join(outcome.failures)}")
-            if not outcome.passed:
-                print(f"     answer: {(state.get('answer') or '')[:200]!r}")
-        deny_leftover_approvals(client)
-        remove_fixtures(client, fixture_ids)
+        try:
+            titles: dict[str, str] = {}
+            for groups in ("employees,managers", "contractors"):
+                for document in client.get("/documents", headers={"X-User-Id": "eval", "X-User-Groups": groups}).json():
+                    titles[document["document_id"]] = document["title"]
+            for case in cases:
+                state, seconds = run_case(client, case, args.timeout)
+                for citation in state.get("citations", []):
+                    if citation["document_id"] not in titles:
+                        reader = {"X-User-Id": case["user"], "X-User-Groups": case["groups"]}
+                        titles[citation["document_id"]] = client.get(
+                            f"/documents/{citation['document_id']}", headers=reader
+                        ).json()["title"]
+                outcome = Outcome(case["id"], check(case, state, titles), seconds)
+                outcomes.append(outcome)
+                mark = "PASS" if outcome.passed else "FAIL"
+                print(f"{mark} {case['id']:<24} {seconds:6.1f}s {'; '.join(outcome.failures)}")
+                if not outcome.passed:
+                    print(f"     answer: {(state.get('answer') or '')[:200]!r}")
+        finally:
+            deny_leftover_approvals(client)
+            remove_fixtures(client, fixture_ids)
 
     passed = sum(outcome.passed for outcome in outcomes)
     rate = passed / len(outcomes) if outcomes else 0.0
