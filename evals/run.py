@@ -78,8 +78,8 @@ def run_case(client: httpx.Client, case: dict[str, Any], timeout: float) -> tupl
     run_id = response.json()["run_id"]
     while True:
         state = client.get(f"/agent/runs/{run_id}", headers=headers).json()
-        if state["status"] in SETTLED or time.perf_counter() - started > timeout:
-            return state, time.perf_counter() - started
+        if state.get("status") in SETTLED or time.perf_counter() - started > timeout:
+            return {"status": None, **state}, time.perf_counter() - started
         time.sleep(1.5)
 
 
