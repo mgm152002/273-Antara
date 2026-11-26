@@ -1,4 +1,5 @@
 import asyncio
+import mimetypes
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
@@ -34,6 +35,8 @@ from common.queues import AGENT, INGEST_CPU
 from common.storage import S3ObjectStore
 from common.temporal_client import connect
 from reconciler.services import ingest_workflow_id
+
+mimetypes.add_type("font/woff2", ".woff2")
 
 STATIC_DIR = Path(__file__).parent / "static"
 
