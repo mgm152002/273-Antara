@@ -30,7 +30,7 @@ The schema files in `deploy/sql` only run on an empty database. After pulling ne
 
 ### Lite stack for UI/UX review
 
-To look at the helpdesk and ops console without the full stack, `scripts/lite.sh up` starts 8 containers (about 650 MB in all) with the 1.5B model on the host's Ollama, then `scripts/lite.sh seed` loads the demo documents. The web app is at http://localhost:8010, and every port is bound to 127.0.0.1. There is no GPU lane, reconciler, SigNoz or Kubernetes, so the ops console's pod map, traces and chaos actions are empty or disabled. `scripts/lite.sh down` stops it and `scripts/lite.sh reset` also deletes its data.
+To look at the helpdesk and ops console without the full stack, `scripts/lite.sh up` starts 8 containers (about 650 MB in all) with the 1.5B model on the host's Ollama, then `scripts/lite.sh seed` loads the demo documents. The web app is at http://localhost:8010, and every port is bound to 127.0.0.1. There is no GPU lane, reconciler, SigNoz or Kubernetes, so the ops console's pod map, traces and chaos actions are empty or disabled. `scripts/lite.sh demo` resets the requests and seeds the demo scenarios, like `scripts/demo-data.sh fresh`; after it, `python -m evals.ux --api http://localhost:8010` passes every journey except `grounded-answer`, whose network check needs tracing. `scripts/lite.sh down` stops it and `scripts/lite.sh reset` also deletes its data.
 
 ## Demo identities
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # Scaled-down local stack for UI/UX review: 8 small containers, the 1.5B model on the host's Ollama.
-# Usage: scripts/lite.sh up | seed | down | reset | status | logs [service]
+# Usage: scripts/lite.sh up | seed | demo | down | reset | status | logs [service]
 set -e
 cd "$(dirname "$0")/.."
 COMPOSE="docker compose -p antara-lite -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.lite.yml"
@@ -33,6 +33,14 @@ case "$command" in
   seed)
     ANTARA_URL="$URL" scripts/seed.sh
     ;;
+  demo)
+    $COMPOSE exec -T temporal temporal workflow terminate \
+      --query 'ExecutionStatus="Running" AND (WorkflowType="AgentRunWorkflow" OR WorkflowType="AccessLeaseWorkflow")' \
+      --reason "demo data reset" --yes > /dev/null 2>&1 || true
+    $COMPOSE exec -T app-db psql -q -U antara < demo/reset.sql
+    echo "ended open requests and leases; cleared tickets, approvals, access grants, incidents and the ops event log"
+    python3 scripts/demo_data.py --api "$URL" "$@"
+    ;;
   down)
     $COMPOSE --profile full --profile auth down "$@"
     ;;
@@ -47,7 +55,7 @@ case "$command" in
     $COMPOSE logs -f --tail 100 "$@"
     ;;
   *)
-    echo "usage: scripts/lite.sh up|seed|down|reset|status|logs [service]" >&2
+    echo "usage: scripts/lite.sh up|seed|demo|down|reset|status|logs [service]" >&2
     exit 2
     ;;
 esac
