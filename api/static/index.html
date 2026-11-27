@@ -83,9 +83,9 @@
   .sources summary::-webkit-details-marker { display: none; }
   .sources summary::before { content: "›"; display: inline-block; transition: transform .15s; color: var(--muted); }
   .sources[open] summary::before { transform: rotate(90deg); }
-  .cite { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--hair); font-size: 13px; }
+  .cite { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--hair); font-size: 13px; }
   .cite:last-child { border-bottom: 0; }
-  .cite b { font: 500 11px/1.6 var(--mono); color: var(--muted); }
+  .cite b { font: 500 11px/1.6 var(--mono); color: var(--muted); white-space: nowrap; }
   .cite .doc { font-weight: 600; }
   .cite .why { font-size: 11px; font-weight: 500; margin-left: 8px; color: var(--muted); }
   .cite.strong .why { color: var(--ok); }
@@ -576,27 +576,59 @@ function renderBot(node, state) {
   if (state.escalated) meta.append(el("span", { class: "chip warn" }, "escalated"));
   if (node.waited) meta.append(el("span", { class: "chip warn" }, `waited ${duration(node.askedAt)} during an outage`));
   if (state.needs_input) meta.append(el("span", { class: "chip warn" }, "needs details"));
-  for (const flag of state.flags || []) meta.append(el("span", { class: "chip warn" }, `guard: ${flag.replaceAll("-", " ")}`));
   if (state.incident) meta.append(el("span", { class: "chip warn" }, `incident · ${state.incident.reporter_count} reporter${state.incident.reporter_count === 1 ? "" : "s"}`));
   for (const result of state.tool_results || []) meta.append(el("span", { class: "chip" }, `tool ${result.status.toLowerCase()}`));
   if (meta.childElementCount) body.append(meta);
-  const citations = state.citations || [];
-  const strong = citations.filter((cite) => cite.score >= STRONG_MATCH).length;
-  if (!strong || !state.answer) { if (node.receipt) body.append(node.receipt); return; }
+  const documents = citedDocuments(state.citations || []);
+  const strong = documents.filter((doc) => doc.strong).length;
+  const acted = (state.tool_results || []).length > 0 || Boolean(state.approval_id);
+  if (!strong || !state.answer || acted) { if (node.receipt) body.append(node.receipt); return; }
   const sources = el("details", { class: "sources" },
-    el("summary", {}, `${strong} strong source${strong > 1 ? "s" : ""}, ${citations.length - strong} related`));
-  citations.forEach((cite, index) => {
-    const isStrong = cite.score >= STRONG_MATCH;
-    const title = readable(docTitles.get(cite.document_id) || "Document");
-    sources.append(el("div", { class: `cite${isStrong ? " strong" : ""}` },
-      el("b", {}, `[${index + 1}]`),
+    el("summary", {}, `${strong} strong source${strong > 1 ? "s" : ""}, ${documents.length - strong} related`));
+  for (const doc of documents) {
+    sources.append(el("div", { class: `cite${doc.strong ? " strong" : ""}` },
+      el("b", {}, doc.marks.map((mark) => `[${mark}]`).join("")),
       el("div", {},
-        el("span", { class: "doc" }, title),
-        el("span", { class: "why" }, isStrong ? "strong match" : "related"),
-        el("p", {}, `${cite.text.slice(0, 200)}${cite.text.length > 200 ? "…" : ""}`))));
-  });
+        el("span", { class: "doc" }, readable(docTitles.get(doc.document_id) || "Document")),
+        el("span", { class: "why" }, doc.strong ? "strong match" : "related"),
+        el("p", {}, snippet(doc.text)))));
+  }
   body.append(sources);
   if (node.receipt) body.append(node.receipt);
+}
+
+function citedDocuments(citations) {
+  const byDocument = new Map();
+  citations.forEach((cite, index) => {
+    const doc = byDocument.get(cite.document_id);
+    if (!doc) {
+      byDocument.set(cite.document_id, { document_id: cite.document_id, marks: [index + 1], text: cite.text, score: cite.score, strong: cite.score >= STRONG_MATCH });
+      return;
+    }
+    doc.marks.push(index + 1);
+    if (cite.score > doc.score) Object.assign(doc, { text: cite.text, score: cite.score });
+    doc.strong ||= cite.score >= STRONG_MATCH;
+  });
+  return [...byDocument.values()];
+}
+
+const SNIPPET_CHARS = 220;
+
+function snippet(text) {
+  let clean = text
+    .replace(/^\s*#+\s*/gm, "")
+    .replace(/^\s*[-*]\s+/gm, "")
+    .replace(/\*\*|__|`/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (/^[a-z]/.test(clean)) {
+    const start = clean.search(/[.!?] [A-Z]/);
+    clean = start >= 0 && start < 120 ? clean.slice(start + 2) : `…${clean.slice(clean.indexOf(" ") + 1)}`;
+  }
+  if (clean.length <= SNIPPET_CHARS) return clean;
+  const cut = clean.slice(0, SNIPPET_CHARS);
+  const sentence = cut.lastIndexOf(". ");
+  return sentence > 80 ? cut.slice(0, sentence + 1) : `${cut.slice(0, cut.lastIndexOf(" "))}…`;
 }
 
 const REFUSED = "I couldn't find that in company documents";
