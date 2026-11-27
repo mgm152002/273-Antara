@@ -1,6 +1,7 @@
 import json
 import math
 import re
+from dataclasses import replace
 from typing import Any
 
 from agent.guard import REDACTED, redact_secrets, sanitize_passage, unsafe_answer
@@ -58,6 +59,7 @@ NOT_FOUND_ANSWER = "I couldn't find that in company documents. Try rephrasing, o
 HOLLOW_RETRY = "Answer the question in one or two full sentences using the passages, then cite them like [1]."
 WORD = re.compile(r"[a-z]+")
 STEM_LENGTH = 5
+PROMPT_PASSAGES = 5
 TOPIC_SHARE = 3
 GENERIC_WORDS = frozenset(
     WORD.findall(
@@ -229,7 +231,11 @@ async def generate(request: GenerateRequest, model: ChatModel, min_score: float 
     ):
         return ModelTurn(answer=NOT_FOUND_ANSWER)
     flags = ["injection-stripped"] if any(sanitize_passage(c.text)[1] for c in request.chunks) else []
-    messages = build_messages(request)
+    if request.allow_tools:
+        messages = build_messages(request)
+    else:
+        strong = [chunk for chunk in request.chunks if chunk.score >= min_score][:PROMPT_PASSAGES]
+        messages = build_messages(replace(request, chunks=strong))
     if not request.allow_tools:
         answer = await model.generate(messages)
         if is_hollow(answer) or is_copied(answer, request.chunks):

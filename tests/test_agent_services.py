@@ -449,6 +449,20 @@ async def test_a_passage_that_shares_the_question_topic_is_answered() -> None:
     ).answer == "Every 90 days [1]."
 
 
+async def test_only_passages_that_clear_the_bar_are_sent_to_the_model() -> None:
+    chunks = [
+        passage("VPN access needs MFA enrolment first.", 0.81),
+        passage("VPN access for contractors needs a sponsor.", 0.69),
+        passage("Printers delete jobs after 24 hours.", 0.52),
+        passage("Badges are printed at reception.", 0.41),
+    ]
+    model = FakeModel(reply="Enrol in MFA first [1].")
+    await services.generate(GenerateRequest("How do I get VPN access?", chunks, allow_tools=False), model, 0.6)
+    sent = model.chat_calls[0][-1]["content"]
+    assert "[1] VPN access needs MFA" in sent and "[2] VPN access for contractors" in sent
+    assert "[3]" not in sent and "Printers" not in sent and "Badges" not in sent
+
+
 def test_an_answer_that_says_the_sources_lack_it_is_a_refusal() -> None:
     assert services.declines(
         "The context does not provide information about an open vulnerability that is critical. Therefore, I could not"
