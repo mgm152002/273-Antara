@@ -339,20 +339,25 @@ def service_desk(journey: Journey) -> None:
     )
     if not journey.check(bool(made and made.get("tool_results")), f"no ticket was created: {made}"):
         return
+    reference = f"TKT-{made['tool_results'][0]['output']['ticket_id'][:8]}"
     sam = journey.open("sam", "/#desk")
-    row = sam.locator(".desk-row", has_text=keyword)
+    row = sam.locator(".desk-row", has_text=reference)
     expect(row).to_be_visible(timeout=20000)
     journey.check("alice" in row.inner_text(), f"the queue does not name the requester: {row.inner_text()}")
     journey.check(re.search(r"due|overdue", row.inner_text(), re.I) is not None, f"no SLA shown: {row.inner_text()}")
     row.click()
     detail = sam.locator("#desk-detail")
-    expect(detail).to_contain_text(keyword, timeout=10000)
+    expect(detail).to_contain_text(reference, timeout=10000)
     detail.get_by_role("button", name="Take it").click()
     expect(detail).to_contain_text("In progress", timeout=10000)
     sam.fill("#desk-reply", "Swap to the HDMI cable on the left; I am on my way.")
     detail.get_by_role("button", name="Reply and resolve").click()
     expect(detail).to_contain_text("Resolved", timeout=10000)
     expect(detail).to_contain_text("HDMI cable on the left", timeout=10000)
+    mine = journey.page_for(alice, "/#requests")
+    request = mine.locator(".request", has_text=reference)
+    expect(request).to_contain_text("Resolved", timeout=20000)
+    journey.check("HDMI cable on the left" in request.inner_text(), f"the reply is not shown: {request.inner_text()}")
     journey.check(sam.locator(".side-nav a[data-page='desk']").is_visible(), "the desk link is hidden from sam")
     journey.check(not alice.locator(".side-nav a[data-page='desk']").is_visible(), "alice sees the desk link")
 

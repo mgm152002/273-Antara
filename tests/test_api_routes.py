@@ -245,8 +245,15 @@ class Requests:
     async def tickets_of(self, requester_id: str, limit: int) -> list[dict[str, object]]:
         from datetime import UTC, datetime
 
+        now = datetime.now(UTC)
         return [
-            {"ticket_id": f"{requester_id}-ticket", "title": "Dock", "status": "OPEN", "created_at": datetime.now(UTC)}
+            {
+                "ticket_id": f"{requester_id}-ticket",
+                "title": "Dock",
+                "status": "OPEN",
+                "created_at": now,
+                "updated_at": now,
+            }
         ]
 
     async def access_of(self, requester_id: str, limit: int) -> list[dict[str, object]]:

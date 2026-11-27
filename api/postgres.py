@@ -240,12 +240,15 @@ class PostgresRequestLog:
         async with self._pool.connection() as conn:
             rows = await (
                 await conn.execute(
-                    "SELECT ticket_id::text, title, status, created_at FROM tickets "
-                    "WHERE requester_id = %s ORDER BY created_at DESC LIMIT %s",
+                    "SELECT t.ticket_id::text, t.title, t.status, t.created_at, t.updated_at, t.assignee_id, "
+                    "(SELECT c.text FROM ticket_comments c WHERE c.ticket_id = t.ticket_id "
+                    " ORDER BY c.created_at DESC, c.comment_id DESC LIMIT 1) "
+                    "FROM tickets t WHERE t.requester_id = %s ORDER BY t.created_at DESC LIMIT %s",
                     (requester_id, limit),
                 )
             ).fetchall()
-        return [{"ticket_id": r[0], "title": r[1], "status": r[2], "created_at": r[3]} for r in rows]
+        keys = ("ticket_id", "title", "status", "created_at", "updated_at", "assignee_id", "latest_reply")
+        return [dict(zip(keys, row, strict=True)) for row in rows]
 
     async def access_of(self, requester_id: str, limit: int) -> list[dict[str, Any]]:
         async with self._pool.connection() as conn:
