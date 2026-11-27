@@ -223,6 +223,8 @@
   .doclist .title { font-size: 13px; overflow-wrap: anywhere; }
   .doclist .title::first-letter { text-transform: uppercase; }
   .doclist .groups { grid-column: 1; font-size: 11.5px; color: var(--muted); }
+  .doc-search { padding: 10px 16px 0; }
+  .doc-search input { width: 100%; box-sizing: border-box; padding: 7px 10px; font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
   .doclist .row-actions { grid-row: 1 / span 2; grid-column: 2; display: flex; align-items: center; gap: 8px; }
   .remove { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 4px; border-radius: 4px; line-height: 0; }
   .remove:hover { color: var(--bad); background: var(--bad-tint); }
@@ -386,6 +388,7 @@
     <div class="docs-grid">
       <section class="panel">
       <div class="panel-head"><h2>Documents</h2><span class="count" id="doc-count"></span></div>
+      <div class="doc-search"><input id="doc-filter" type="search" placeholder="Filter by title" aria-label="Filter documents" autocomplete="off"></div>
       <div id="docs"></div>
       <div id="docs-error" class="error"></div>
     </section>
@@ -981,7 +984,8 @@ async function loadDocs() {
     $("nav-docs").textContent = docs.length ? String(docs.length) : "";
     if (!docs.length) { box.replaceChildren(el("div", { class: "empty" }, "No documents available.")); return; }
     const list = el("ul", { class: "doclist" });
-    for (const doc of docs) {
+    const wanted = $("doc-filter").value.trim().toLowerCase();
+    for (const doc of docs.filter((item) => !wanted || readable(item.title).toLowerCase().includes(wanted))) {
       const remove = el("button", { class: "remove", title: `Delete ${doc.title}`, "aria-label": `Delete ${doc.title}` }, icon(ICONS.trash, 14));
       remove.hidden = !doc.can_delete;
       remove.addEventListener("click", async () => {
@@ -991,13 +995,14 @@ async function loadDocs() {
         loadDocs();
       });
       const kind = { READY: "good", FAILED: "bad" }[doc.status] || "warn";
+      const stage = { UPLOADED: "uploaded · extracting next", PROCESSING: "indexing", FAILED: "failed", DELETING: "deleting" }[doc.status] || doc.status.toLowerCase();
       const side = el("span", { class: "row-actions" });
-      if (doc.status !== "READY") side.append(el("span", { class: `chip ${kind}` }, doc.status.toLowerCase()));
+      if (doc.status !== "READY") side.append(el("span", { class: `chip ${kind}` }, stage));
       side.append(remove);
       list.append(el("li", {},
         el("span", { class: "title" }, readable(doc.title)),
         side,
-        el("span", { class: "groups" }, audience(doc.groups || []))));
+        el("span", { class: "groups" }, [audience(doc.groups || []), `v${doc.version_number}`, `added ${DATE_TIME.format(new Date(doc.created_at))}`, doc.owner_id ? `by ${doc.owner_id}` : ""].filter(Boolean).join(" · "))));
     }
     box.replaceChildren(list);
   } catch (error) {
@@ -1282,6 +1287,7 @@ $("browse-open").addEventListener("click", () => {
 });
 $("browse-close").addEventListener("click", () => browse.close());
 $("browse-filter").addEventListener("input", filterBrowse);
+$("doc-filter").addEventListener("input", () => loadDocs());
 browse.addEventListener("click", (event) => { if (event.target === browse) browse.close(); });
 for (const button of browse.querySelectorAll(".browse-q")) {
   button.addEventListener("click", () => {
