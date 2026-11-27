@@ -133,9 +133,13 @@ def first_view(journey: Journey) -> None:
         else:
             journey.check(len(usable) == 4, f"{persona}: publisher may use only {usable}")
         journey.check(page.get_by_text("Your incidents").count() == 0, f"{persona}: 'Your incidents' panel is back")
+        page.locator('.side-nav a[data-page="documents"]').click()
+        expect(page.locator("#docs")).to_be_visible()
+        tallest = page.locator("#docs .doclist li").evaluate_all(
+            "rows => Math.max(0, ...rows.map((row) => row.getBoundingClientRect().height))"
+        )
+        journey.check(tallest < 120, f"{persona}: a document row is {tallest:.0f}px tall")
         if persona == "alice":
-            page.locator('.side-nav a[data-page="documents"]').click()
-            expect(page.locator("#docs")).to_be_visible()
             deletable = page.locator("#docs .remove:visible").count()
             journey.check(deletable == 0, f"alice can delete {deletable} documents")
 
