@@ -15,6 +15,7 @@ RESULTS = Path(__file__).with_name("results")
 ANSWER_SECONDS = 240
 PERSONAS = {
     "alice": "alice|employees",
+    "bob": "bob|contractors",
     "dave": "dave|security-leads,employees",
     "carol": "carol|managers,employees",
     "erin": "erin|operators,employees",
@@ -108,16 +109,19 @@ def read(bot) -> dict[str, str]:
 
 def first_view(journey: Journey) -> None:
     expectations = {
-        "alice": {"inbox": False, "security": False, "acl": ["employees"]},
-        "dave": {"inbox": True, "security": True, "acl": None},
-        "carol": {"inbox": True, "security": False, "acl": ["employees", "managers"]},
-        "erin": {"inbox": False, "security": True, "acl": None},
+        "alice": {"inbox": False, "security": False, "acl": ["employees"], "ops": False},
+        "bob": {"inbox": False, "security": False, "acl": ["contractors"], "ops": False},
+        "dave": {"inbox": True, "security": True, "acl": None, "ops": False},
+        "carol": {"inbox": True, "security": False, "acl": ["employees", "managers"], "ops": False},
+        "erin": {"inbox": False, "security": True, "acl": None, "ops": True},
     }
     for persona, want in expectations.items():
         page = journey.open(persona)
         page.wait_for_selector("#docs .doclist, #docs .empty", state="attached")
         inbox = page.locator("#nav-approvals").is_visible()
         journey.check(inbox == want["inbox"], f"{persona}: approvals link visible={inbox}")
+        ops = page.locator('.side-nav a[href^="/ops"]:visible').count()
+        journey.check(bool(ops) == want["ops"], f"{persona}: sees {ops} operations links")
         locked = page.locator(".sample.locked", has_text="Vault unseal quorum").count() == 1
         journey.check(locked != want["security"], f"{persona}: security samples locked={locked}")
         shown = page.locator("#acl label").evaluate_all("labels => labels.map((label) => label.textContent.trim())")
@@ -131,7 +135,7 @@ def first_view(journey: Journey) -> None:
             locked = page.locator("#acl label.locked").first.get_attribute("title") or ""
             journey.check("publish" in locked, f"{persona}: a locked group does not say why: {locked!r}")
         else:
-            journey.check(len(usable) == 4, f"{persona}: publisher may use only {usable}")
+            journey.check(len(usable) == 5, f"{persona}: publisher may use only {usable}")
         journey.check(page.get_by_text("Your incidents").count() == 0, f"{persona}: 'Your incidents' panel is back")
         page.locator('.side-nav a[data-page="documents"]').click()
         expect(page.locator("#docs")).to_be_visible()
