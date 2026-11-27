@@ -1,4 +1,5 @@
 import json
+import math
 import re
 from typing import Any
 
@@ -28,6 +29,7 @@ from common.models import (
     CacheLookupRequest,
     CacheStoreRequest,
     ChunkResult,
+    ConversationTurn,
     GenerateRequest,
     IncidentReport,
     IncidentResult,
@@ -54,6 +56,21 @@ INCIDENT_TITLE_LENGTH = 120
 UNSAFE_ANSWER = "I can't help with that safely. Please contact the IT helpdesk directly."
 NOT_FOUND_ANSWER = "I couldn't find that in company documents. Try rephrasing, or ask the IT helpdesk."
 HOLLOW_RETRY = "Answer the question in one or two full sentences using the passages, then cite them like [1]."
+WORD = re.compile(r"[a-z]+")
+STEM_LENGTH = 5
+TOPIC_SHARE = 3
+GENERIC_WORDS = frozenset(
+    WORD.findall(
+        """
+    the and for can how who why are was has had our you get got any all not but its may use did out too
+    now way let say see what which when where whom whose does have should would could must need needs
+    with from that this there their they them your about into than then also just only some many much
+    more most very still again ever each every been being were will make take tell give want like know
+    please company policy allowed able long fast quickly often time after before doing done here other
+    same sure work help
+    """
+    )
+)
 HOLLOW = re.compile(r"\[\d+\]|[\s.,;:!?-]")
 DECLINE = re.compile(
     r"\b(context|passages?|documents?|sources?|provided (?:information|text))\b[^.]{0,40}"
@@ -131,6 +148,19 @@ def is_supported(chunks: list[ChunkResult], min_score: float) -> bool:
     return bool(chunks) and chunks[0].score >= min_score
 
 
+def topic_words(text: str) -> set[str]:
+    words = WORD.findall(text.lower().replace("-", ""))
+    return {word[:STEM_LENGTH] for word in words if len(word) >= 3 and word not in GENERIC_WORDS}
+
+
+def shares_topic(question: str, history: list[ConversationTurn], chunks: list[ChunkResult], min_score: float) -> bool:
+    asked = topic_words(" ".join([question, *(turn.question for turn in history)]))
+    if not asked:
+        return True
+    found = set().union(*(topic_words(chunk.text) for chunk in chunks if chunk.score >= min_score))
+    return len(asked & found) >= math.ceil(len(asked) / TOPIC_SHARE)
+
+
 def is_hollow(answer: str) -> bool:
     return not HOLLOW.sub("", answer)
 
@@ -193,7 +223,10 @@ async def record_cached_harness(cached: CachedAnswer, run_id: str, audit: AuditL
 
 
 async def generate(request: GenerateRequest, model: ChatModel, min_score: float = 0.0) -> ModelTurn:
-    if not request.allow_tools and not is_supported(request.chunks, min_score):
+    if not request.allow_tools and not (
+        is_supported(request.chunks, min_score)
+        and shares_topic(request.question, request.history, request.chunks, min_score)
+    ):
         return ModelTurn(answer=NOT_FOUND_ANSWER)
     flags = ["injection-stripped"] if any(sanitize_passage(c.text)[1] for c in request.chunks) else []
     messages = build_messages(request)
