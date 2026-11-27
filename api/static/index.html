@@ -530,7 +530,6 @@ function renderBot(node, state) {
   const meta = el("div", { class: "meta" });
   if (state.status !== "COMPLETED") meta.append(statusChip(state));
   if (state.intent && state.intent !== "question") meta.append(el("span", { class: "chip" }, state.intent));
-  if (state.cached) meta.append(el("span", { class: "chip good" }, "from cache"));
   if (state.escalated) meta.append(el("span", { class: "chip warn" }, "escalated"));
   if (node.waited) meta.append(el("span", { class: "chip warn" }, `waited ${duration(node.askedAt)} during an outage`));
   if (state.needs_input) meta.append(el("span", { class: "chip warn" }, "needs details"));
