@@ -49,6 +49,14 @@ class Journey:
         self.pages.append(page)
         return page
 
+    def page_for(self, page: Page, path: str) -> Page:
+        other = page.context.new_page()
+        other.on("pageerror", lambda error: self.console_errors.append(f"uncaught {error}"))
+        other.goto(self.base + path)
+        other.wait_for_load_state("networkidle")
+        self.pages.append(other)
+        return other
+
     def _console(self, persona: str, message) -> None:
         if message.type == "error" and not message.text.startswith("Failed to load resource"):
             self.console_errors.append(f"{persona}: {message.text}")
@@ -283,6 +291,25 @@ def approval_scope(journey: Journey) -> None:
     journey.check("Jira admin console" in item.inner_text(), f"approver sees a different scope: {item.inner_text()}")
 
 
+def theme_modes(journey: Journey) -> None:
+    page = journey.open("alice")
+    background = "() => getComputedStyle(document.body).backgroundColor"
+    toggle = page.locator(".theme-toggle")
+    expect(toggle).to_have_text(re.compile("System"))
+    toggle.click()
+    expect(toggle).to_have_text(re.compile("Light"))
+    light = page.evaluate(background)
+    toggle.click()
+    expect(toggle).to_have_text(re.compile("Dark"))
+    dark = page.evaluate(background)
+    journey.check(light != dark, f"Light and Dark look the same: {light}")
+    page.reload()
+    journey.check(page.evaluate(background) == dark, "Dark was not remembered after a reload")
+    ops = journey.page_for(page, "/ops")
+    journey.check(ops.evaluate(background) == dark, "the ops console ignores the chosen theme")
+    expect(ops.locator(".theme-toggle")).to_have_text(re.compile("Dark"))
+
+
 def ops_console(journey: Journey) -> None:
     erin = journey.open("erin", "/ops", width=1440, height=1000)
     expect(erin.locator("#incidents")).not_to_be_empty(timeout=20000)
@@ -316,6 +343,7 @@ JOURNEYS: dict[str, Callable[[Journey], None]] = {
     "reload-restores": reload_restores,
     "switch-clears": switch_clears,
     "mobile": mobile,
+    "theme-modes": theme_modes,
     "ops-console": ops_console,
 }
 

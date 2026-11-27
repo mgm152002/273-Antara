@@ -176,3 +176,81 @@
     },
   };
 })();
+
+(() => {
+  const KEY = "antara.theme";
+  const MODES = ["system", "light", "dark"];
+  const LABELS = { system: "System", light: "Light", dark: "Dark" };
+  const ICONS = {
+    system: "M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2zm0 0v12",
+    light: "M8 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM8 1v1.5M8 13.5V15M1 8h1.5M13.5 8H15M3 3l1 1M12 12l1 1M3 13l1-1M12 4l1-1",
+    dark: "M13 9.5A5.5 5.5 0 0 1 6.5 3 5.5 5.5 0 1 0 13 9.5z",
+  };
+  const style = document.createElement("style");
+  style.textContent = `
+    .theme-toggle { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; flex: none;
+      border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--soft);
+      font: 500 12.5px/1 var(--sans); cursor: pointer; white-space: nowrap; }
+    .theme-toggle:hover { color: var(--ink); border-color: var(--muted); }
+    .theme-toggle svg { flex: none; }
+    @media (max-width: 640px) { .theme-toggle .theme-label { display: none; } .theme-toggle { padding: 0 8px; } }
+  `;
+  document.head.append(style);
+
+  function saved() {
+    try {
+      const mode = localStorage.getItem(KEY);
+      return MODES.includes(mode) ? mode : "system";
+    } catch (_) { return "system"; }
+  }
+
+  function apply(mode) {
+    if (mode === "system") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = mode;
+    try {
+      if (mode === "system") localStorage.removeItem(KEY); else localStorage.setItem(KEY, mode);
+    } catch (_) {}
+  }
+
+  function paint(button, mode) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.setAttribute("width", "14");
+    svg.setAttribute("height", "14");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", ICONS[mode]);
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-width", "1.5");
+    path.setAttribute("stroke-linecap", "round");
+    svg.append(path);
+    const label = document.createElement("span");
+    label.className = "theme-label";
+    label.textContent = LABELS[mode];
+    button.replaceChildren(svg, label);
+    const next = MODES[(MODES.indexOf(mode) + 1) % MODES.length];
+    button.title = `Theme: ${LABELS[mode]}. Switch to ${LABELS[next]}`;
+    button.setAttribute("aria-label", button.title);
+  }
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "theme-toggle";
+  let mode = saved();
+  apply(mode);
+  paint(button, mode);
+  button.addEventListener("click", () => {
+    mode = MODES[(MODES.indexOf(mode) + 1) % MODES.length];
+    apply(mode);
+    paint(button, mode);
+  });
+  window.addEventListener("storage", (event) => {
+    if (event.key !== KEY) return;
+    mode = saved();
+    apply(mode);
+    paint(button, mode);
+  });
+  const anchor = document.getElementById("account") || document.getElementById("who");
+  if (anchor) anchor.before(button);
+})();
