@@ -201,7 +201,7 @@
         <option value="alice|employees" data-role="User" data-can="asks questions, files tickets">alice · User</option>
         <option value="dave|security-leads,employees" data-role="Service desk" data-can="security runbooks, publishes documents">dave · Service desk</option>
         <option value="carol|managers,employees" data-role="Manager" data-can="approves access requests">carol · Manager</option>
-        <option value="erin|operators,employees" data-role="Administrator" data-can="publishes documents, runs the ops console">erin · Administrator</option>
+        <option value="erin|operators,employees" data-role="SRE" data-can="publishes documents, runs the ops console">erin · SRE</option>
       </select>
     </div>
   </div>
@@ -879,7 +879,7 @@ function markClearance() {
     box.checked = mine.includes(group);
     if (publisher || mine.includes(group)) return el("label", {}, box, group);
     box.disabled = true;
-    return el("label", { class: "locked", title: `Only the service desk and administrators can publish to ${group}` }, box, group);
+    return el("label", { class: "locked", title: `Only the service desk and SREs can publish to ${group}` }, box, group);
   }));
   for (const button of document.querySelectorAll(".sample")) {
     const allowed = button.dataset.groups.split(",").some((group) => mine.includes(group));

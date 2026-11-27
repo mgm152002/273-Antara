@@ -11,7 +11,7 @@ The user picker uses ITSM role names. The access groups behind them are unchange
 | alice | User | employees | Ask, file tickets, request access, report incidents |
 | dave | Service desk | security-leads | Restricted security runbooks, approve escalated requests, publish documents |
 | carol | Manager | managers | Approve access requests |
-| erin | Administrator | operators, employees | Operations console (incidents, chaos experiments, egress proof), publish documents |
+| erin | SRE | operators, employees | Operations console (incidents, chaos experiments, egress proof), publish documents |
 
 ## Pre-flight (30 minutes before)
 
