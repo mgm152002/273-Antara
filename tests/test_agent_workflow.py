@@ -259,6 +259,21 @@ async def test_an_incident_that_asks_what_to_do_also_gets_an_answer_from_the_doc
     assert asking.citations[0].document_id == "doc-1"
 
 
+async def test_outage_guidance_is_generated_once_and_then_served_from_cache() -> None:
+    cache.clear()
+    retrievals.clear()
+    tool_offers.clear()
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        agent_worker, tools_worker = _workers(env)
+        async with agent_worker, tools_worker:
+            first = await (await _run(env, "agent-guide-1", "VPN down for me, what should I do?")).result()
+            second = await (await _run(env, "agent-guide-2", "The VPN is down again, any workaround?")).result()
+    assert first.answer.startswith("Done [1]") and second.answer.startswith("Done [1]")
+    assert second.citations[0].chunk_id == "chunk-1"
+    assert retrievals == ["What should I do if the VPN is down?"]
+    assert tool_offers == [False]
+
+
 async def test_repeated_question_is_served_from_cache() -> None:
     cache.clear()
     retrievals.clear()

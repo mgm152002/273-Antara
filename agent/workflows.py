@@ -1,3 +1,4 @@
+import contextlib
 from datetime import timedelta
 from typing import Any
 
@@ -216,6 +217,19 @@ class AgentRunWorkflow:
     async def _add_guidance(self, request: AgentRunRequest) -> None:
         question = guidance_question(request.question)
         try:
+            cached = await workflow.execute_activity(
+                Activities.CACHE_LOOKUP,
+                CacheLookupRequest(question=question, user=request.user),
+                result_type=CachedAnswer | None,
+                task_queue=AGENT,
+                start_to_close_timeout=timedelta(seconds=30),
+                retry_policy=GUIDANCE_RETRY,
+            )
+            if cached is not None:
+                self._state.answer = f"{cached.answer}\n\n{self._state.answer}"
+                self._state.citations = cached.citations
+                self._state.cached = True
+                return
             chunks = await workflow.execute_activity(
                 Activities.RETRIEVE,
                 RetrieveRequest(query=question, user=request.user),
@@ -238,6 +252,15 @@ class AgentRunWorkflow:
             self._state.answer = f"{turn.answer}\n\n{self._state.answer}"
             self._state.citations = chunks
             self._state.flags = turn.flags
+            if chunks and chunks[0].score >= settings.cache_min_citation_score and not turn.flags:
+                with contextlib.suppress(ActivityError):
+                    await workflow.execute_activity(
+                        Activities.CACHE_STORE,
+                        CacheStoreRequest(question=question, user=request.user, answer=turn.answer, citations=chunks),
+                        task_queue=AGENT,
+                        start_to_close_timeout=timedelta(seconds=30),
+                        retry_policy=GUIDANCE_RETRY,
+                    )
 
     async def _await_approval(self, request: AgentRunRequest, call: ToolCall, step: int) -> str:
         run_id = workflow.info().workflow_id
