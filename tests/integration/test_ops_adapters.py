@@ -28,6 +28,7 @@ async def test_counts_incidents_and_events(db) -> None:
     await store.record("chaos.kill-worker", "erin", {"target": "agent"})
     counts = await store.counts()
     assert counts["documents"] == {"READY": 1} and counts["approvals_pending"] == 0
+    assert (counts["tickets_open"], counts["tickets_unassigned"]) == (0, 0)
     assert (await store.events(5))[0]["kind"] == "chaos.kill-worker"
     assert await store.open_incidents(5) == []
 

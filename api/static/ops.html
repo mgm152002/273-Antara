@@ -56,6 +56,14 @@
   #denied { padding: 10px 12px; background: var(--bad-tint); color: var(--bad); border-radius: 6px; margin-bottom: 16px; }
 
   .page > .panel, .page > .health, .page > .grid { margin-bottom: 16px; }
+  .incident .late { color: var(--warn); }
+  .lookup { display: flex; gap: 8px; padding: 12px 16px; }
+  .lookup input { flex: 1; min-width: 0; padding: 7px 10px; font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  .lookup-result { padding: 0 16px 14px; font-size: 13px; display: grid; gap: 6px; }
+  .lookup-result:empty { display: none; }
+  .lookup-result dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0; }
+  .lookup-result dt { color: var(--muted); }
+  .lookup-result dd { margin: 0; overflow-wrap: anywhere; }
   .health { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 16px; }
   @media (max-width: 1100px) { .health { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (max-width: 640px) { .health { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -349,6 +357,7 @@
   <div id="outage" class="outage" role="alert" hidden></div>
   <div class="page" data-page="overview">
     <div class="page-head"><div><h1>Overview</h1><p>Health of the cluster, what the harness did to keep answers safe, and the ten distributed-systems mechanisms, all live.</p></div></div>
+    <div class="health" id="service-health" aria-label="Service health"></div>
     <div class="health" id="health"></div>
     <section class="panel">
       <div class="panel-head"><h2>Harness</h2><small>What stood between the model and the user</small></div>
@@ -444,6 +453,14 @@
   <div class="page" data-page="observability" hidden>
     <div class="page-head"><div><h1>Observability</h1><p>Traces, metrics and workflow history, all kept inside the cluster.</p></div></div>
     <section class="panel">
+        <div class="panel-head"><h2>Look up a request</h2><small>Paste a request ID (agent-…) from a trace, a log line or a user</small></div>
+        <form id="lookup" class="lookup">
+          <input id="lookup-id" type="text" placeholder="agent-1a2b3c4d-…" aria-label="Request ID" autocomplete="off">
+          <button class="btn" type="submit">Look up</button>
+        </form>
+        <div id="lookup-result" class="lookup-result" role="status"></div>
+      </section>
+      <section class="panel">
         <div class="panel-head"><h2>Observability</h2></div>
         <div class="tools">
           <a href="/signoz/services" target="_blank" rel="noopener"><b>SigNoz</b><p>Services: latency, error rate, throughput</p><span class="arrow">↗</span></a>
@@ -513,6 +530,8 @@ async function call(path, body) {
 function clock(date = new Date()) {
   return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 }
+
+const QUIET_INCIDENT_MS = 30 * 60 * 1000;
 
 function ago(date) {
   const seconds = Math.max(0, Math.round((Date.now() - date.getTime()) / 1000));
@@ -975,6 +994,12 @@ function render(state) {
   const rates = state.metrics.activities_per_second || {};
   const restarts = state.pods.reduce((sum, pod) => sum + (pod.restarts || 0), 0);
 
+  const c = state.counts;
+  $("service-health").replaceChildren(
+    stat("Approvals waiting", String(c.approvals_pending ?? 0), c.approvals_escalated ? `${c.approvals_escalated} escalated to security leads` : "None escalated", c.approvals_escalated ? "warn" : ""),
+    stat("Tickets open", String(c.tickets_open ?? 0), c.tickets_unassigned ? `${c.tickets_unassigned} nobody has taken yet` : "All taken by the service desk", c.tickets_unassigned ? "warn" : ""),
+    stat("Open incidents", String(c.incidents_open ?? 0), `${c.leases_active ?? 0} access grants expire on their own`, c.incidents_open ? "warn" : ""),
+  );
   $("health").replaceChildren(
     stat("Pods ready", `${s.pods_ready} / ${s.pods_total}`, "All services", s.pods_ready < s.pods_total ? "warn" : ""),
     egressStat(state),
@@ -1034,7 +1059,9 @@ function render(state) {
   $("incidents").replaceChildren(...(state.incidents.length ? shownIncidents.map((incident) => {
     const row = el("button", { class: "incident", type: "button" },
       el("span", {}, el("b", {}, incident.system || "other"), incident.title),
-      el("span", { class: "muted" }, `${incident.reporters} report${incident.reporters === 1 ? "" : "s"}`, el("span", { class: "open-arrow", "aria-hidden": "true" }, "›")));
+      el("span", { class: `muted${Date.now() - new Date(incident.updated).getTime() > QUIET_INCIDENT_MS ? " late" : ""}` },
+        `${incident.reporters} report${incident.reporters === 1 ? "" : "s"} · updated ${ago(new Date(incident.updated))}`,
+        el("span", { class: "open-arrow", "aria-hidden": "true" }, "›")));
     row.addEventListener("click", () => openIncident(incident.incident_id));
     return row;
   })
@@ -1273,6 +1300,31 @@ setInterval(() => {
 startAuth().then(() => {
   refresh();
   setInterval(() => { if (!forbidden) refresh(); }, 2000);
+});
+
+$("lookup").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const id = $("lookup-id").value.trim();
+  const box = $("lookup-result");
+  if (!id) return;
+  box.replaceChildren("Looking up…");
+  try {
+    const run = await call(`/ops/runs/${encodeURIComponent(id)}`);
+    const rows = [
+      ["Requester", run.requester_id || "unknown"],
+      ["Status", run.status.replace("_", " ").toLowerCase()],
+      ["Kind", run.intent || "question"],
+      ["Answer", run.answer || "none yet"],
+      ["Sources", String((run.citations || []).length)],
+      ["Tools run", (run.tool_results || []).map((tool) => `${tool.status.toLowerCase()} · key ${tool.idempotency_key.slice(-12)}`).join(", ") || "none"],
+      ["Guardrails", (run.flags || []).join(", ") || "none stepped in"],
+    ];
+    box.replaceChildren(
+      el("dl", {}, ...rows.flatMap(([name, value]) => [el("dt", {}, name), el("dd", {}, value)])),
+      el("a", { href: `/temporal/namespaces/default/workflows/${encodeURIComponent(run.run_id)}`, target: "_blank", rel: "noopener" }, "Workflow history in Temporal ↗"));
+  } catch (error) {
+    box.replaceChildren(el("span", { class: "error" }, error.message));
+  }
 });
 </script>
 </body>
