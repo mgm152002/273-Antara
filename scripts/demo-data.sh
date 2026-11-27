@@ -6,8 +6,11 @@ command="${1:-}"
 [ $# -gt 0 ] && shift
 case "$command" in
   reset)
+    kubectl -n antara exec deploy/temporal -- temporal --address temporal-frontend:7233 workflow terminate \
+      --query 'ExecutionStatus="Running" AND (WorkflowType="AgentRunWorkflow" OR WorkflowType="AccessLeaseWorkflow")' \
+      --reason "demo data reset" --yes > /dev/null
     kubectl -n antara exec -i app-db-0 -- psql -q -U antara < demo/reset.sql
-    echo "cleared tickets, approvals, access grants, incidents and the ops event log"
+    echo "ended open requests and leases; cleared tickets, approvals, access grants, incidents and the ops event log"
     ;;
   seed)
     python3 scripts/demo_data.py "$@"
