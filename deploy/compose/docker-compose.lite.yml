@@ -64,6 +64,9 @@ services:
       OIDC_JWKS_URL: http://keycloak:8080/realms/antara/protocol/openid-connect/certs
       OPS_TARGET_URL: http://api:8000
       GATEWAY_PODS_URL: http://gateway:8080
+    volumes:
+      # Pages are read on every request, so UI edits show on reload without a rebuild.
+      - ../../api/static:/app/api/static:ro
     mem_limit: 256m
     cpus: 1.0
 
