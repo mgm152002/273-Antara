@@ -153,6 +153,13 @@ def grounded_answer(journey: Journey) -> None:
     result = ask_sample(page, "Recovery objectives")
     journey.check("15 minutes" in result["answer"], f"answer lacks the 15-minute RPO: {result['answer'][:160]}")
     journey.check("strong source" in result["sources"], f"no strong source: {result['sources']}")
+    bot = page.locator(".msg.bot").last
+    titles = bot.locator("details.sources .doc").all_text_contents()
+    journey.check(len(titles) == len(set(titles)), f"a document is listed twice: {titles}")
+    snippets = bot.locator("details.sources .cite p").all_text_contents()
+    raw = [text for text in snippets if text.lstrip().startswith("#") or "**" in text]
+    journey.check(not raw, f"sources show raw markdown: {raw[:1]}")
+    journey.check("guard:" not in result["chips"], f"internal guard chips shown: {result['chips']}")
     journey.check("left the cluster" not in result["verdict"].replace("nothing left", ""), result["verdict"])
     journey.check("Stayed in the cluster" in result["checks"], f"network check: {result['checks'][:200]}")
 
@@ -179,6 +186,7 @@ def ticket(journey: Journey) -> None:
     journey.check("ticket" in result["answer"].lower(), f"no ticket confirmation: {result['answer'][:160]}")
     journey.check("tool completed" in result["chips"], f"chips: {result['chips']}")
     journey.check("Ran once" in result["checks"], f"actions check: {result['checks'][-160:]}")
+    journey.check(not result["sources"], f"an action reply lists sources: {result['sources']}")
 
 
 def approval(journey: Journey, approve: bool) -> None:
