@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from api.ops.ports import (
+    BoundaryLog,
     Cluster,
     EgressProbe,
     IncidentDesk,
@@ -299,6 +300,22 @@ async def check_egress(
         detail["target"] = targets[0][0]
     await store.record("ops.egress-check", actor, detail)
     return {"origin": origin, "results": list(results), "blocked": detail["blocked"], "total": detail["total"]}
+
+
+BOUNDARY_STALE_AFTER = timedelta(minutes=15)
+
+
+async def boundary_status(log: BoundaryLog, now: datetime) -> dict[str, Any]:
+    check = await log.latest_boundary_check()
+    if check is None:
+        return {"state": "unchecked", "checked_at": None}
+    if check["blocked"] < check["total"]:
+        state = "open"
+    elif now - check["at"] > BOUNDARY_STALE_AFTER:
+        state = "stale"
+    else:
+        state = "sealed"
+    return {"state": state, "checked_at": check["at"].isoformat(), "blocked": check["blocked"], "total": check["total"]}
 
 
 def _applies_to(selector: dict[str, Any]) -> str:

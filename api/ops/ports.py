@@ -51,6 +51,10 @@ class OpsStore(Protocol):
     async def corrupt_latest_document(self) -> dict[str, Any] | None: ...
 
 
+class BoundaryLog(Protocol):
+    async def latest_boundary_check(self) -> dict[str, Any] | None: ...
+
+
 class ReconcilerTrigger(Protocol):
     async def run_now(self) -> None: ...
 

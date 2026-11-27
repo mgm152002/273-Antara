@@ -206,7 +206,7 @@
 <div class="shell">
 <aside class="side" aria-label="Navigation">
   <a class="brand" href="/"><svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="9" fill="none" stroke="currentColor" stroke-width="3.2"/><circle cx="16" cy="16" r="5" fill="currentColor"/></svg>Antara</a>
-  <div class="seal-state" title="Models, documents and answers stay inside the company network"><i></i>Stays in the network</div>
+  <div class="seal-state unknown" id="seal-state" data-state="" title="Whether anything can leave the company network, from the cluster's own egress check"><i></i>Checking the boundary</div>
   <nav class="side-nav">
     <span class="group">Helpdesk</span>
     <a href="/#assistant" data-page="assistant">Assistant</a>
@@ -1017,6 +1017,30 @@ $("who").addEventListener("change", () => {
   loadInbox();
   resumePending();
 });
+const BOUNDARY = {
+  sealed: ["", "Sealed: nothing leaves", "Every test connection to outside AI services was refused"],
+  open: ["open", "Open: traffic can leave", "The last check reached a service outside the network"],
+  stale: ["unknown", "Boundary not checked recently", "The last egress check is too old to rely on"],
+  unchecked: ["unknown", "Boundary not checked yet", "No egress check has run yet"],
+  unavailable: ["unknown", "Boundary status unavailable", "Antara could not read the last egress check"],
+};
+
+function minutesAgo(iso) {
+  const minutes = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  return minutes < 1 ? "just now" : minutes < 60 ? `${minutes} min ago` : `${Math.round(minutes / 60)} h ago`;
+}
+
+async function loadBoundary() {
+  let status = { state: "unavailable", checked_at: null };
+  try { status = await api("/boundary"); } catch (_) {}
+  const [tone, label, hint] = BOUNDARY[status.state] || BOUNDARY.unavailable;
+  const badge = $("seal-state");
+  badge.className = `seal-state${tone ? ` ${tone}` : ""}`;
+  badge.dataset.state = BOUNDARY[status.state] ? status.state : "unavailable";
+  badge.title = status.checked_at ? `${hint}. Checked ${minutesAgo(status.checked_at)}.` : `${hint}.`;
+  badge.replaceChildren(el("i"), label);
+}
+
 const pages = antaraPages("assistant");
 startAuth().then(() => {
   if (auth.mode === "oidc" && !auth.token) return;
@@ -1024,7 +1048,9 @@ startAuth().then(() => {
   loadDocs();
   loadInbox();
   resumePending();
+  loadBoundary();
   setInterval(() => { loadDocs(); loadInbox(); }, 5000);
+  setInterval(loadBoundary, 30000);
 });
 </script>
 </body>

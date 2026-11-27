@@ -61,3 +61,13 @@ async def test_counts_what_the_harness_did_from_the_audit_log(db) -> None:
         "tool-actions": 2,
         "approvals": 1,
     }
+
+
+async def test_the_latest_boundary_check_ignores_checks_of_a_single_typed_address(db) -> None:
+    store = PostgresOpsStore(db)
+    assert await store.latest_boundary_check() is None
+    await store.record("ops.egress-check", "cron", {"blocked": 4, "total": 4, "reachable": []})
+    await store.record("ops.egress-check", "erin", {"blocked": 0, "total": 1, "target": "wikipedia.org"})
+    await store.record("chaos.kill-worker", "erin", {"target": "agent"})
+    latest = await store.latest_boundary_check()
+    assert (latest["blocked"], latest["total"]) == (4, 4) and latest["at"].tzinfo is not None
