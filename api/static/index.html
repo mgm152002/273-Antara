@@ -192,6 +192,7 @@
   .request .detail span { color: var(--muted); }
   .request .when { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
   .request.closed .title { font-weight: 500; color: var(--muted); }
+  .handoff { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
   .desk-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 1.1fr); gap: 16px; align-items: start; }
   @media (max-width: 1000px) { .desk-grid { grid-template-columns: minmax(0, 1fr); } }
   .desk-list { list-style: none; margin: 0; padding: 0; }
@@ -888,6 +889,28 @@ async function follow(run, bot) {
   if (final === null) { bot.body.replaceChildren(el("div", { class: "answer" }, "This question is no longer available.")); return; }
   if (final && final.answer) conversation.push({ question: run.question, answer: final.answer });
   if (final) showReceipt(bot, final, run.trace_id);
+  if (final && run.question && !(final.tool_results || []).length && !final.approval_id && !final.incident) offerPerson(bot, run);
+}
+
+function offerPerson(bot, run) {
+  bot.person?.remove();
+  const button = el("button", { class: "btn quiet", type: "button" }, "Get a person");
+  const note = el("div", { class: "handoff", role: "status" }, el("span", {}, "Not what you needed? "), button);
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      const made = await api(`/agent/runs/${run.run_id}/handoff`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: run.question }),
+      });
+      note.replaceChildren(`Ticket ${made.reference} is open with the service desk, with your question and this answer attached. Replies appear under My requests.`);
+      loadRequests();
+    } catch (error) {
+      note.replaceChildren(el("span", { class: "error" }, error.message), " ", button);
+      button.disabled = false;
+    }
+  });
+  bot.person = note;
+  bot.body.append(note);
 }
 
 function resumePending() {
