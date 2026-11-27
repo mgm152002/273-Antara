@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Antara · Operations</title>
+<link rel="stylesheet" href="/shell.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%231d5fd1'/%3E%3Crect x='7.5' y='7.5' width='17' height='17' rx='6' fill='none' stroke='%23fff' stroke-width='2.6'/%3E%3Ccircle cx='16' cy='16' r='3.4' fill='%23fff'/%3E%3C/svg%3E">
 <script>try{const t=localStorage.getItem("antara.theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(_){}</script>
 <style>
@@ -38,28 +39,15 @@
   select, button { font: inherit; color: inherit; }
   .muted { color: var(--muted); }
 
-  .top { background: var(--panel); border-bottom: 1px solid var(--line); }
-  .top-inner { max-width: 1440px; margin: 0 auto; padding: 0 24px; height: 52px; display: flex; align-items: center; gap: 20px; }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 17px; letter-spacing: -.005em; }
-  .brand svg { color: var(--accent); flex: none; }
-  .nav { display: flex; align-items: stretch; height: 100%; gap: 4px; margin-left: 8px; margin-right: auto; }
-  .nav a { display: flex; align-items: center; padding: 0 10px; color: var(--muted); font-weight: 500; border-bottom: 2px solid transparent; }
-  .nav a:hover { color: var(--ink); text-decoration: none; }
-  .nav a.current { color: var(--ink); border-bottom-color: var(--accent); }
   .env { font: 500 11px/1 var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 5px 9px; }
+  .side-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .live { font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: 7px; }
   .live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
   .live.stale::before { background: var(--bad); }
   select { appearance: none; border: 1px solid var(--line); background: var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2364748b' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 9px center;
            border-radius: 6px; padding: 5px 28px 5px 10px; cursor: pointer; font-size: 12.5px; }
 
-  main { max-width: 1440px; margin: 0 auto; padding: 20px 24px 40px; }
-  @media (max-width: 1000px) { main { padding: 14px; } .top-inner { padding: 0 14px; gap: 12px; } .env { display: none; } }
   .signout { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
-  @media (max-width: 640px) { .live { display: none; } .nav { margin-left: 0; } .nav a { padding: 0 6px; } .top-inner { gap: 8px; } select { max-width: 130px; } }
-  .page-title { display: flex; align-items: baseline; justify-content: space-between; margin: 4px 0 16px; gap: 12px; flex-wrap: wrap; }
-  .page-title h1 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
-  .page-title span { color: var(--muted); font-size: 12.5px; }
   .outage { border: 1px solid var(--bad); background: var(--bad-tint); border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; display: grid; gap: 8px; }
   .outage-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
   .outage-head b { color: var(--bad); font-size: 14px; font-weight: 600; }
@@ -67,7 +55,8 @@
   .outage ol { margin: 0; padding-left: 18px; display: grid; gap: 4px; color: var(--soft); font-size: 12.5px; }
   #denied { padding: 10px 12px; background: var(--bad-tint); color: var(--bad); border-radius: 6px; margin-bottom: 16px; }
 
-  .health { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 16px; }
+  .page > .panel, .page > .health, .page > .grid { margin-bottom: 16px; }
+  .health { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 16px; }
   @media (max-width: 1100px) { .health { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (max-width: 640px) { .health { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .stat { padding: 14px 16px; border-right: 1px solid var(--hair); min-width: 0; }
@@ -83,8 +72,8 @@
 
   .grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
   @media (max-width: 1100px) { .grid { grid-template-columns: minmax(0, 1fr); } }
-  .grid.stage { grid-template-columns: minmax(0, 1fr) 340px; }
-  @media (max-width: 1320px) { .grid.stage { grid-template-columns: minmax(0, 1fr); } }
+  .grid.stage { grid-template-columns: minmax(0, 1fr) 320px; }
+  @media (max-width: 1380px) { .grid.stage { grid-template-columns: minmax(0, 1fr); } }
   .stage .timeline { max-height: 280px; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 16px; overflow: hidden; }
   .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); min-height: 44px; flex-wrap: wrap; }
@@ -248,8 +237,9 @@
   .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); }
   .legend span { display: inline-flex; align-items: center; gap: 6px; }
   .legend .pod { animation: none; }
-  .map { display: grid; grid-template-columns: minmax(150px, 1fr) 28px minmax(190px, 1.2fr) 28px minmax(220px, 1.6fr) 28px minmax(200px, 1.3fr); padding: 16px; gap: 0; align-items: stretch; }
-  @media (max-width: 1100px) { .map { grid-template-columns: minmax(0, 1fr); gap: 10px; } .lane { display: none; } }
+  .map { display: grid; grid-template-columns: minmax(130px, 1fr) 20px minmax(160px, 1.2fr) 20px minmax(180px, 1.6fr) 20px minmax(170px, 1.3fr); padding: 16px; gap: 0; align-items: stretch; }
+  .map .col > * { overflow-wrap: anywhere; }
+  @media (max-width: 1040px) { .map { grid-template-columns: minmax(0, 1fr); gap: 10px; } .lane { display: none; } }
   .col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
   .col > .label { font-size: 12.5px; font-weight: 500; color: var(--muted); margin-bottom: 2px; }
   .lane { position: relative; }
@@ -329,64 +319,61 @@
 </style>
 </head>
 <body>
-<header class="top">
-  <div class="top-inner">
-    <div class="brand">
-      <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="9" fill="none" stroke="currentColor" stroke-width="3.2"/><circle cx="16" cy="16" r="5" fill="currentColor"/></svg>
-      Antara
-    </div>
-    <nav class="nav"><a href="/">Helpdesk</a><a href="/ops" class="current">Operations</a></nav>
-    <span class="env">local · k3s</span>
-    <span id="live" class="live">Connecting</span>
+<div class="shell">
+<aside class="side" aria-label="Navigation">
+  <a class="brand" href="/ops#overview"><svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="9" fill="none" stroke="currentColor" stroke-width="3.2"/><circle cx="16" cy="16" r="5" fill="currentColor"/></svg>Antara</a>
+  <div class="seal-state unknown" id="seal-state"><i></i>Checking egress</div>
+  <nav class="side-nav">
+    <span class="group">Helpdesk</span>
+    <a href="/#assistant">Assistant</a>
+    <a href="/#documents">Documents</a>
+    <a href="/#approvals">Approvals</a>
+    <span class="group">Operations</span>
+    <a href="/ops#overview" data-page="overview">Overview</a>
+    <a href="/ops#cluster" data-page="cluster">Cluster<span class="count" id="nav-pods"></span></a>
+    <a href="/ops#egress" data-page="egress">Egress</a>
+    <a href="/ops#incidents" data-page="incidents">Incidents<span class="count alert" id="nav-incidents"></span></a>
+    <a href="/ops#observability" data-page="observability">Observability</a>
+  </nav>
+  <div class="side-foot">
+    <div class="side-status"><span class="env">local · k3s</span><span id="live" class="live">Connecting</span></div>
     <select id="who" aria-label="Signed in as">
       <option value="erin|operators" data-role="SRE" data-can="runs the operations console">erin · SRE</option>
       <option value="carol|managers" data-role="Manager" data-can="no console access">carol · Manager</option>
     </select>
   </div>
-</header>
-<main>
+</aside>
+<main class="content">
   <div id="denied" hidden></div>
   <div id="dashboard">
-  <div class="page-title"><h1>Overview</h1><span>Cluster health, AI guardrails and chaos experiments</span></div>
   <div id="outage" class="outage" role="alert" hidden></div>
-  <div class="health" id="health"></div>
-  <section class="panel">
-    <div class="panel-head"><h2>AI guardrails</h2><button class="btn" id="prove" type="button">Check now</button></div>
-    <div class="guards">
-      <div class="guard" title="A default-deny network policy blocks every connection out of the cluster; each answer's trace lists the hosts it called."><span class="idx">01</span><b>Network isolation</b><div class="value" id="h-network">Not checked</div><p>Default-deny egress policy</p></div>
-      <div class="guard" title="The vector search filters by the asker's groups before the model sees any passage."><span class="idx">02</span><b>Access control</b><div class="value" id="h-access"></div><p>Group filter inside vector search</p></div>
-      <div class="guard" title="If no passage scores 0.6 or more, the model is not called and the user is told nothing was found."><span class="idx">03</span><b>Grounding</b><div class="value" id="h-grounded"></div><p>Relevance threshold 0.6</p></div>
-      <div class="guard" title="Instructions injected into documents are stripped; secrets and requests for credentials are removed from answers."><span class="idx">04</span><b>Content filtering</b><div class="value" id="h-filtered"></div><p>Injection, secret and credential filters</p></div>
-      <div class="guard" title="Tools are offered only for action requests, checked against the user's group, approved by a manager and executed once per idempotency key."><span class="idx">05</span><b>Action control</b><div class="value" id="h-actions"></div><p>Approval and idempotency</p></div>
+  <div class="page" data-page="overview">
+    <div class="page-head"><div><h1>Overview</h1><p>Health of the cluster, what the harness did to keep answers safe, and the ten distributed-systems mechanisms, all live.</p></div></div>
+    <div class="health" id="health"></div>
+    <section class="panel">
+      <div class="panel-head"><h2>Harness</h2><small>What stood between the model and the user</small></div>
+      <div class="guards">
+      <div class="guard" title="A default-deny network policy blocks every connection out of the cluster; each answer's trace lists the hosts it called."><b>Network isolation</b><div class="value" id="h-network">Not checked</div><p>Default-deny egress policy</p></div>
+      <div class="guard" title="The vector search filters by the asker's groups before the model sees any passage."><b>Access control</b><div class="value" id="h-access"></div><p>Group filter inside vector search</p></div>
+      <div class="guard" title="If no passage scores 0.6 or more, the model is not called and the user is told nothing was found."><b>Grounding</b><div class="value" id="h-grounded"></div><p>Relevance threshold 0.6</p></div>
+      <div class="guard" title="Instructions injected into documents are stripped; secrets and requests for credentials are removed from answers."><b>Content filtering</b><div class="value" id="h-filtered"></div><p>Injection, secret and credential filters</p></div>
+      <div class="guard" title="Tools are offered only for action requests, checked against the user's group, approved by a manager and executed once per idempotency key."><b>Action control</b><div class="value" id="h-actions"></div><p>Approval and idempotency</p></div>
     </div>
-    <div id="perimeter">
-      <div class="seal waiting" id="seal"></div>
-      <div class="proof">
-        <div>
-          <h3>Try any address</h3>
-          <p class="lede">Pick a site. It is tried from inside the cluster and from your own browser.</p>
-          <form id="try-form"><input id="try-target" placeholder="wikipedia.org" autocomplete="off" spellcheck="false" aria-label="Address to try" maxlength="300"><button class="btn" type="submit">Try it</button></form>
-          <div id="try-result"></div>
+    </section>
+    <section class="panel">
+        <div class="panel-head"><h2>Distributed-systems mechanisms</h2><small>Live</small></div>
+        <div class="table-wrap">
+          <table class="promises">
+            <thead><tr><th>#</th><th>Mechanism</th><th>Status</th><th>Verified by</th></tr></thead>
+            <tbody id="mechanisms"></tbody>
+          </table>
         </div>
-        <div>
-          <h3>The rule doing it</h3>
-          <p class="lede" id="policy-when">Reading from Kubernetes…</p>
-          <ul class="policies" id="policy-list"></ul>
-        </div>
-        <div>
-          <h3>See it fail</h3>
-          <p class="lede">Open the boundary and watch the check above turn red by itself, then seal it again.</p>
-          <div class="window-actions">
-            <button class="btn danger" id="window-open" type="button">Open boundary for 60 s</button>
-            <button class="btn" id="window-seal" type="button" disabled>Seal now</button>
-          </div>
-          <p class="window-state" id="window-state">Sealed. Opening adds one rule that lets every Antara pod reach the internet.</p>
-          <p class="window-note">It seals itself after 60 s. The console can only switch this one rule; it cannot write any other. From a terminal: <code>scripts/egress-window.sh open</code> or <code>close</code>.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-  <div class="grid stage">
+        <div class="bonus">Also: idempotent tool execution · expiring access grants · incident deduplication</div>
+      </section>
+  </div>
+  <div class="page" data-page="cluster" hidden>
+    <div class="page-head"><div><h1>Cluster</h1><p>Every pod on both nodes, and experiments that break them on purpose so you can watch the system recover.</p></div></div>
+    <div class="grid stage">
     <section class="panel">
       <div class="panel-head"><h2>Cluster</h2><div class="legend"><span><i class="pod"></i>Running</span><span><i class="pod starting"></i>Starting</span><span><i class="pod terminating"></i>Stopping or killed</span><span><i class="pod standby"></i>Standby replica</span><span><i class="pod spare"></i>Room to scale (KEDA)</span></div></div>
       <div class="nodes" id="nodes"></div>
@@ -414,21 +401,49 @@
       </section>
     </div>
   </div>
-  <div class="grid">
-    <div>
-      <section class="panel">
-        <div class="panel-head"><h2>Distributed-systems mechanisms</h2><small>Live</small></div>
-        <div class="table-wrap">
-          <table class="promises">
-            <thead><tr><th>#</th><th>Mechanism</th><th>Status</th><th>Verified by</th></tr></thead>
-            <tbody id="mechanisms"></tbody>
-          </table>
+  </div>
+  <div class="page" data-page="egress" hidden>
+    <div class="page-head"><div><h1>Egress</h1><p>Proof that nothing leaves the network: the cluster tries to reach outside AI services by itself every five minutes.</p></div><div class="tools-row"><button class="btn" id="prove" type="button">Check now</button></div></div>
+    <section class="panel">
+      <div id="perimeter">
+      <div class="seal waiting" id="seal"></div>
+      <div class="proof">
+        <div>
+          <h3>Try any address</h3>
+          <p class="lede">Pick a site. It is tried from inside the cluster and from your own browser.</p>
+          <form id="try-form"><input id="try-target" placeholder="wikipedia.org" autocomplete="off" spellcheck="false" aria-label="Address to try" maxlength="300"><button class="btn" type="submit">Try it</button></form>
+          <div id="try-result"></div>
         </div>
-        <div class="bonus">Also: idempotent tool execution · expiring access grants · incident deduplication</div>
-      </section>
+        <div>
+          <h3>The rule doing it</h3>
+          <p class="lede" id="policy-when">Reading from Kubernetes…</p>
+          <ul class="policies" id="policy-list"></ul>
+        </div>
+        <div>
+          <h3>See it fail</h3>
+          <p class="lede">Open the boundary and watch the check above turn red by itself, then seal it again.</p>
+          <div class="window-actions">
+            <button class="btn danger" id="window-open" type="button">Open boundary for 60 s</button>
+            <button class="btn" id="window-seal" type="button" disabled>Seal now</button>
+          </div>
+          <p class="window-state" id="window-state">Sealed. Opening adds one rule that lets every Antara pod reach the internet.</p>
+          <p class="window-note">It seals itself after 60 s. The console can only switch this one rule; it cannot write any other. From a terminal: <code>scripts/egress-window.sh open</code> or <code>close</code>.</p>
+        </div>
+      </div>
     </div>
-    <div>
-      <section class="panel">
+    </section>
+  </div>
+  <div class="page" data-page="incidents" hidden>
+    <div class="page-head"><div><h1>Incidents</h1><p>Outages reported through the helpdesk. Reports about the same system are merged; post an update and every new reporter sees it.</p></div></div>
+    <section class="panel">
+        <div class="panel-head"><h2>Open incidents</h2><small>Click one to update or resolve it</small></div>
+        <div id="incidents"></div>
+      </section>
+    <dialog id="incident-dialog" aria-labelledby="incident-title"></dialog>
+  </div>
+  <div class="page" data-page="observability" hidden>
+    <div class="page-head"><div><h1>Observability</h1><p>Traces, metrics and workflow history, all kept inside the cluster.</p></div></div>
+    <section class="panel">
         <div class="panel-head"><h2>Observability</h2></div>
         <div class="tools">
           <a href="/signoz/services" target="_blank" rel="noopener"><b>SigNoz</b><p>Services: latency, error rate, throughput</p><span class="arrow">↗</span></a>
@@ -437,15 +452,10 @@
           <a href="/signoz/metrics-explorer/summary" target="_blank" rel="noopener"><b>Metrics</b><p>Queue backlog, 429s, model latency in SigNoz</p><span class="arrow">↗</span></a>
         </div>
       </section>
-      <section class="panel">
-        <div class="panel-head"><h2>Open incidents</h2><small>Click one to update or resolve it</small></div>
-        <div id="incidents"></div>
-      </section>
-      <dialog id="incident-dialog" aria-labelledby="incident-title"></dialog>
-    </div>
   </div>
   </div>
 </main>
+</div>
 <script src="/login.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -650,6 +660,23 @@ function stat(name, value, hint, tone = "", dot = false) {
 function lastEgressCheck(state) {
   const event = state.events.find((item) => item.kind === "ops.egress-check" && !item.detail.target);
   return event ? { ...event.detail, at: new Date(event.at) } : null;
+}
+
+function paintSidebar(state, summary) {
+  const check = lastEgressCheck(state);
+  const seal = $("seal-state");
+  if (!check) {
+    seal.className = "seal-state unknown";
+    seal.replaceChildren(el("i"), "Egress not checked yet");
+  } else {
+    const sealed = check.blocked === check.total;
+    seal.className = `seal-state${sealed ? "" : " open"}`;
+    seal.replaceChildren(el("i"), sealed ? "Sealed: nothing leaves" : "Open: traffic can leave");
+  }
+  const pods = $("nav-pods");
+  pods.textContent = `${summary.pods_ready}/${summary.pods_total}`;
+  pods.classList.toggle("alert", summary.pods_ready < summary.pods_total);
+  $("nav-incidents").textContent = state.incidents.length ? String(state.incidents.length) : "";
 }
 
 function egressStat(state) {
@@ -950,12 +977,12 @@ function render(state) {
 
   $("health").replaceChildren(
     stat("Pods ready", `${s.pods_ready} / ${s.pods_total}`, "All services", s.pods_ready < s.pods_total ? "warn" : ""),
-    stat("Queue backlog", s.backlog, "Tasks awaiting a worker", s.backlog > 20 ? "warn" : ""),
     egressStat(state),
     stat("Model", verified === false ? "Unverified" : modelDown ? "Down" : "Healthy",
       state.model.chaos ? "Outage in progress" : verified === false ? `Digest mismatch: ${state.model.models.unverified.join(", ")}` : verified ? "In-cluster · digests verified" : "In-cluster",
       modelDown ? "bad" : "", true),
   );
+  paintSidebar(state, s);
 
   renderMap(state, podsByApp, queues, rates);
 
@@ -1226,6 +1253,7 @@ $("try-form").addEventListener("submit", async (event) => {
   }
 });
 
+antaraPages("overview");
 antaraSession.remember($("who"), "antara_ops_user");
 const whoMenu = antaraSession.menu($("who"));
 $("who").addEventListener("change", () => { forbidden = false; refresh(); });

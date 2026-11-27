@@ -182,6 +182,11 @@ async def test_the_shared_login_script_is_served(client: httpx.AsyncClient) -> N
     assert response.status_code == 200 and "javascript" in response.headers["content-type"]
 
 
+async def test_the_shared_layout_stylesheet_is_served(client: httpx.AsyncClient) -> None:
+    response = await client.get("/shell.css")
+    assert response.status_code == 200 and response.headers["content-type"].startswith("text/css")
+
+
 async def test_auth_config_names_the_environment_and_lists_users_only_in_password_mode(
     client: httpx.AsyncClient, monkeypatch
 ) -> None:
@@ -216,7 +221,7 @@ async def test_the_self_hosted_fonts_are_served_and_nothing_else_from_that_folde
     assert (await client.get("/fonts/../app.py")).status_code == 404
 
 
-@pytest.mark.parametrize("path", ["/", "/ops", "/login.js"])
+@pytest.mark.parametrize("path", ["/", "/ops", "/login.js", "/shell.css"])
 async def test_pages_are_revalidated_so_a_deploy_never_leaves_stale_ones(client: httpx.AsyncClient, path: str) -> None:
     response = await client.get(path)
     assert response.status_code == 200 and response.headers["cache-control"] == "no-cache"

@@ -147,6 +147,11 @@ async def login_script() -> FileResponse:
     return FileResponse(STATIC_DIR / "login.js", media_type="text/javascript", headers=REVALIDATE)
 
 
+@app.get("/shell.css", include_in_schema=False)
+async def shell_stylesheet() -> FileResponse:
+    return FileResponse(STATIC_DIR / "shell.css", media_type="text/css", headers=REVALIDATE)
+
+
 @app.get("/auth/config")
 async def auth_config() -> dict[str, object]:
     users = sorted(settings.login_users) if settings.auth_mode == "password" else []

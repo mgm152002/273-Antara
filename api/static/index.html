@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Antara · Helpdesk</title>
+<link rel="stylesheet" href="/shell.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%231d5fd1'/%3E%3Crect x='7.5' y='7.5' width='17' height='17' rx='6' fill='none' stroke='%23fff' stroke-width='2.6'/%3E%3Ccircle cx='16' cy='16' r='3.4' fill='%23fff'/%3E%3C/svg%3E">
 <script>try{const t=localStorage.getItem("antara.theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(_){}</script>
 <style>
@@ -38,23 +39,10 @@
   button, input, select { font: inherit; color: inherit; }
   .label { font-size: 12.5px; font-weight: 500; color: var(--muted); }
 
-  .top { background: var(--panel); border-bottom: 1px solid var(--line); }
-  .top-inner { max-width: 1280px; margin: 0 auto; padding: 0 24px; height: 52px; display: flex; align-items: center; gap: 20px; }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 17px; letter-spacing: -.005em; }
-  .brand svg { color: var(--accent); flex: none; }
-  .nav { display: flex; align-items: stretch; height: 100%; gap: 4px; margin-left: 8px; margin-right: auto; }
-  .nav a { display: flex; align-items: center; padding: 0 10px; color: var(--muted); font-weight: 500; font-size: 13px; border-bottom: 2px solid transparent; }
-  .nav a:hover { color: var(--ink); text-decoration: none; }
-  .nav a.current { color: var(--ink); border-bottom-color: var(--accent); }
-  .perimeter { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 500; color: var(--ok); background: var(--ok-tint); border-radius: 999px; padding: 4px 10px; }
-  .perimeter i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
   .identity { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
   .identity select { appearance: none; border: 1px solid var(--line); background: var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2364748b' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 9px center;
                      border-radius: 6px; padding: 5px 28px 5px 10px; cursor: pointer; font-size: 12.5px; color: var(--ink); }
 
-  main { max-width: 1280px; margin: 0 auto; padding: 20px 24px 40px; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
-  @media (max-width: 960px) { main { grid-template-columns: minmax(0, 1fr); padding: 14px; } .top-inner { padding: 0 14px; gap: 12px; } .perimeter { display: none; } }
-  @media (max-width: 640px) { .identity > span { display: none; } .nav { margin-left: 0; } .nav a { padding: 0 6px; } .top-inner { gap: 8px; } .identity select { max-width: 130px; } }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
   .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); min-height: 44px; }
   .panel-head h2 { margin: 0; font-size: 13px; font-weight: 600; }
@@ -62,7 +50,7 @@
   .count { font: 500 11.5px/1 var(--mono); color: var(--muted); background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 3px 8px; }
 
   .conversation { display: flex; flex-direction: column; min-width: 0; }
-  .chat { display: flex; flex-direction: column; gap: 18px; min-height: 340px; max-height: 58vh; overflow-y: auto; padding: 20px; }
+  .chat { display: flex; flex-direction: column; gap: 18px; min-height: 340px; max-height: calc(100vh - 330px); overflow-y: auto; padding: 20px; }
   .chat:empty { display: none; }
   .chat-empty { min-height: 340px; display: grid; place-content: center; justify-items: center; text-align: center; color: var(--soft); padding: 32px 24px; }
   .chat-empty svg { color: var(--accent); margin-bottom: 18px; }
@@ -156,7 +144,11 @@
   .everyday select { appearance: none; border: 1px solid var(--line); background: var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2364748b' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 9px center;
                      border-radius: 6px; padding: 5px 28px 5px 10px; cursor: pointer; font-size: 12.5px; max-width: 100%; }
 
-  aside { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .docs-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); gap: 16px; align-items: start; }
+  @media (max-width: 1000px) { .docs-grid { grid-template-columns: minmax(0, 1fr); } }
+  #inbox-section { max-width: 760px; }
+  .side-foot .identity { flex-wrap: wrap; }
+  .side-foot .identity > span:first-child { display: none; }
   .inbox-item { padding: 12px 16px; border-bottom: 1px solid var(--hair); }
   .inbox-item:last-child { border-bottom: 0; }
   .inbox-item .who { font-weight: 600; }
@@ -191,14 +183,23 @@
 </style>
 </head>
 <body>
-<header class="top">
-  <div class="top-inner">
-    <div class="brand">
-      <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="9" fill="none" stroke="currentColor" stroke-width="3.2"/><circle cx="16" cy="16" r="5" fill="currentColor"/></svg>
-      Antara
-    </div>
-    <nav class="nav"><a href="/" class="current">Helpdesk</a><a href="/ops">Operations</a></nav>
-    <span class="perimeter" title="Models, documents and answers stay inside the company network"><i></i>Stays in the network</span>
+<div class="shell">
+<aside class="side" aria-label="Navigation">
+  <a class="brand" href="/"><svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="9" fill="none" stroke="currentColor" stroke-width="3.2"/><circle cx="16" cy="16" r="5" fill="currentColor"/></svg>Antara</a>
+  <div class="seal-state" title="Models, documents and answers stay inside the company network"><i></i>Stays in the network</div>
+  <nav class="side-nav">
+    <span class="group">Helpdesk</span>
+    <a href="/#assistant" data-page="assistant">Assistant</a>
+    <a href="/#documents" data-page="documents">Documents<span class="count" id="nav-docs"></span></a>
+    <a href="/#approvals" data-page="approvals" id="nav-approvals" hidden>Approvals<span class="count alert" id="nav-inbox"></span></a>
+    <span class="group">Operations</span>
+    <a href="/ops#overview">Overview</a>
+    <a href="/ops#cluster">Cluster</a>
+    <a href="/ops#egress">Egress</a>
+    <a href="/ops#incidents">Incidents</a>
+    <a href="/ops#observability">Observability</a>
+  </nav>
+  <div class="side-foot">
     <div class="identity" id="account" hidden>
       <span id="signed-in"></span>
       <button id="logout" class="btn quiet" type="button">Sign out</button>
@@ -213,9 +214,10 @@
       </select>
     </div>
   </div>
-</header>
-<main>
-  <section class="panel conversation">
+</aside>
+<main class="content">
+  <div class="page" data-page="assistant">
+    <section class="panel conversation">
     <div class="panel-head"><h2>Assistant</h2><small>Answers cite internal documents you can access</small></div>
     <div id="chat" class="chat"></div>
     <div class="chat-empty"><svg width="64" height="64" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="16" cy="16" r="5" fill="currentColor"/></svg><h1>Ask Antara about IT and security</h1><p>Answers come only from company documents you are allowed to read, and nothing you type leaves the company network.</p></div>
@@ -295,19 +297,17 @@
       </div>
     </div>
   </section>
-
-  <aside>
-    <section class="panel" id="inbox-section" hidden>
-      <div class="panel-head"><h2>Pending approvals</h2></div>
-      <div id="inbox"></div>
-    </section>
-    <section class="panel">
+  </div>
+  <div class="page" data-page="documents" hidden>
+    <div class="page-head"><div><h1>Documents</h1><p>The policies the assistant searches. Each one is visible only to the roles listed under it.</p></div></div>
+    <div class="docs-grid">
+      <section class="panel">
       <div class="panel-head"><h2>Documents</h2><span class="count" id="doc-count"></span></div>
       <div id="docs"></div>
       <div id="docs-error" class="error"></div>
     </section>
-    <section class="panel">
-      <details class="upload">
+      <section class="panel">
+      <details class="upload" open>
         <summary>Upload document</summary>
         <form id="upload">
           <input id="file" type="file" accept=".pdf,.txt,.md" required>
@@ -319,8 +319,17 @@
         <div id="upload-error" class="error"></div>
       </details>
     </section>
-  </aside>
+    </div>
+  </div>
+  <div class="page" data-page="approvals" hidden>
+    <div class="page-head"><div><h1>Approvals</h1><p>Access requests waiting for a decision. A request nobody decides within 2 minutes escalates to the service desk.</p></div></div>
+    <section class="panel" id="inbox-section">
+      <div class="panel-head"><h2>Pending approvals</h2></div>
+      <div id="inbox"></div>
+    </section>
+  </div>
 </main>
+</div>
 <script src="/login.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -328,6 +337,7 @@ const terminal = new Set(["COMPLETED", "DENIED", "FAILED", "EXPIRED"]);
 const conversation = [];
 const STRONG_MATCH = 0.6;
 const GROUPS = ["employees", "security-leads", "managers", "operators", "contractors"];
+const UPLOAD_GROUPS = ["employees", "security-leads", "managers", "operators"];
 const ROLE_NAMES = { employees: "User", "security-leads": "Service desk", managers: "Manager", operators: "SRE", contractors: "Contractor" };
 const PUBLISHERS = ["security-leads", "operators"];
 const docTitles = new Map();
@@ -800,6 +810,7 @@ async function loadDocs() {
     const docs = await api("/documents");
     for (const doc of docs) docTitles.set(doc.document_id, doc.title);
     $("doc-count").textContent = docs.length ? String(docs.length) : "";
+    $("nav-docs").textContent = docs.length ? String(docs.length) : "";
     if (!docs.length) { box.replaceChildren(el("div", { class: "empty" }, "No documents available.")); return; }
     const list = el("ul", { class: "doclist" });
     for (const doc of docs) {
@@ -841,12 +852,17 @@ function audience(groups) {
 async function loadInbox() {
   const { groups } = identity();
   const approver = groups.includes("managers") || groups.includes("security-leads");
-  $("inbox-section").hidden = !approver;
+  $("nav-approvals").hidden = !approver;
+  const approvals = document.querySelector('.page[data-page="approvals"]');
+  if (approver) delete approvals.dataset.off; else approvals.dataset.off = "yes";
+  if (!approver) $("nav-inbox").textContent = "";
+  pages.show();
   if (!approver) return;
   const box = $("inbox");
   try {
     const items = await api("/approvals");
-    if (!items.length) { box.replaceChildren(el("div", { class: "empty" }, "No pending approvals.")); return; }
+    $("nav-inbox").textContent = items.length ? String(items.length) : "";
+    if (!items.length) { box.replaceChildren(el("div", { class: "empty" }, "Nothing is waiting for your decision.")); return; }
     box.replaceChildren(...items.map((item) => {
       const approve = el("button", { class: "btn" }, "Approve");
       const deny = el("button", { class: "btn deny" }, "Deny");
@@ -883,7 +899,7 @@ async function loadInbox() {
 function markClearance() {
   const mine = identity().groups.split(",");
   const publisher = mine.some((group) => PUBLISHERS.includes(group));
-  $("acl").replaceChildren(el("legend", { class: "label" }, "Visible to"), ...GROUPS.map((group) => {
+  $("acl").replaceChildren(el("legend", { class: "label" }, "Visible to"), ...UPLOAD_GROUPS.map((group) => {
     const box = el("input", { type: "checkbox", value: group });
     box.checked = mine.includes(group);
     const name = ROLE_NAMES[group];
@@ -933,6 +949,7 @@ $("who").addEventListener("change", () => {
   loadInbox();
   resumePending();
 });
+const pages = antaraPages("assistant");
 startAuth().then(() => {
   if (auth.mode === "oidc" && !auth.token) return;
   markClearance();

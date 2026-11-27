@@ -254,3 +254,27 @@
   const anchor = document.getElementById("account") || document.getElementById("who");
   if (anchor) anchor.before(button);
 })();
+
+window.antaraPages = (fallback) => {
+  const pages = [...document.querySelectorAll(".page[data-page]")];
+  const links = [...document.querySelectorAll(".side-nav a[data-page]")];
+  let shown = null;
+  function show() {
+    const wanted = decodeURIComponent(location.hash.slice(1));
+    const target = pages.find((page) => page.dataset.page === wanted && !page.dataset.off) ? wanted : fallback;
+    for (const page of pages) page.hidden = page.dataset.page !== target;
+    for (const link of links) {
+      const here = link.pathname === location.pathname && link.dataset.page === target;
+      link.classList.toggle("current", here);
+      if (here) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current");
+    }
+    if (shown && shown !== target) window.scrollTo(0, 0);
+    shown = target;
+    const page = pages.find((item) => item.dataset.page === target);
+    const title = page?.querySelector(".page-head h1")?.textContent;
+    if (title) document.title = `Antara · ${title}`;
+  }
+  window.addEventListener("hashchange", show);
+  show();
+  return { show };
+};

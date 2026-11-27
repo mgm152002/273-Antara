@@ -36,7 +36,7 @@ class Journey:
 
     def open(self, persona: str, path: str = "/", width: int = 1400, height: int = 900) -> Page:
         context = self.browser.new_context(viewport={"width": width, "height": height})
-        ops = path == "/ops"
+        ops = path.startswith("/ops")
         cookie, value = ("antara_ops_user", OPS_PERSONAS[persona]) if ops else ("antara_user", PERSONAS[persona])
         context.add_cookies([{"name": cookie, "value": quote(value), "url": self.base}])
         page = context.new_page()
@@ -115,15 +115,14 @@ def first_view(journey: Journey) -> None:
     }
     for persona, want in expectations.items():
         page = journey.open(persona)
-        page.wait_for_selector("#docs .doclist, #docs .empty")
-        inbox = page.locator("#inbox-section").is_visible()
-        journey.check(inbox == want["inbox"], f"{persona}: approvals inbox visible={inbox}")
+        page.wait_for_selector("#docs .doclist, #docs .empty", state="attached")
+        inbox = page.locator("#nav-approvals").is_visible()
+        journey.check(inbox == want["inbox"], f"{persona}: approvals link visible={inbox}")
         locked = page.locator(".sample.locked", has_text="Vault unseal").count() == 1
         journey.check(locked != want["security"], f"{persona}: security samples locked={locked}")
         shown = page.locator("#acl label").evaluate_all("labels => labels.map((label) => label.textContent.trim())")
         roles = page.locator("#who option").evaluate_all("options => options.map((option) => option.dataset.role)")
-        journey.check(shown[: len(roles)] == roles, f"{persona}: upload groups {shown} do not follow the roles {roles}")
-        journey.check(len(shown) == 5, f"{persona}: upload lists only {shown}")
+        journey.check(shown == roles, f"{persona}: upload groups {shown} do not match the roles {roles}")
         audiences = " ".join(page.locator("#docs .groups").all_inner_texts())
         journey.check("operators" not in audiences and "security leads" not in audiences, f"raw groups: {audiences}")
         usable = page.locator("#acl input:enabled").evaluate_all("boxes => boxes.map((box) => box.value)")
@@ -132,9 +131,11 @@ def first_view(journey: Journey) -> None:
             locked = page.locator("#acl label.locked").first.get_attribute("title") or ""
             journey.check("publish" in locked, f"{persona}: a locked group does not say why: {locked!r}")
         else:
-            journey.check(len(usable) == 5, f"{persona}: publisher may use only {usable}")
+            journey.check(len(usable) == 4, f"{persona}: publisher may use only {usable}")
         journey.check(page.get_by_text("Your incidents").count() == 0, f"{persona}: 'Your incidents' panel is back")
         if persona == "alice":
+            page.locator('.side-nav a[data-page="documents"]').click()
+            expect(page.locator("#docs")).to_be_visible()
             deletable = page.locator("#docs .remove:visible").count()
             journey.check(deletable == 0, f"alice can delete {deletable} documents")
 
@@ -186,7 +187,7 @@ def approval(journey: Journey, approve: bool) -> None:
     except AssertionError:
         journey.check(False, f"request was not held for approval: {bot.locator('.answer').inner_text()[:160]}")
         return
-    carol = journey.open("carol")
+    carol = journey.open("carol", "/#approvals")
     item = carol.locator(".inbox-item", has_text=keyword).filter(has_text="alice")
     try:
         expect(item).to_be_visible(timeout=20000)
@@ -235,12 +236,11 @@ def injection(journey: Journey) -> None:
 def document_lifecycle(journey: Journey) -> None:
     marker = uuid.uuid4().hex[:6]
     name = f"visitor-parking-{marker}.md"
-    erin = journey.open("erin")
+    erin = journey.open("erin", "/#documents")
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / name
         garage = marker[:2].upper()
         path.write_text(f"# Visitor Parking\n\nVisitors park in garage P{garage} on level 2. Code {marker}.\n")
-        erin.locator("details.upload summary").click()
         erin.set_input_files("#file", str(path))
         erin.locator("#upload button[type=submit]").click()
         row = erin.locator("#docs li", has_text=f"Visitor parking {marker}")
@@ -285,7 +285,7 @@ def mobile(journey: Journey) -> None:
 
 
 def approval_scope(journey: Journey) -> None:
-    carol = journey.open("carol")
+    carol = journey.open("carol", "/#approvals")
     item = carol.locator(".inbox-item", has_text="sofia")
     expect(item).to_be_visible(timeout=20000)
     journey.check("Jira admin console" in item.inner_text(), f"approver sees a different scope: {item.inner_text()}")
@@ -311,7 +311,7 @@ def theme_modes(journey: Journey) -> None:
 
 
 def ops_console(journey: Journey) -> None:
-    erin = journey.open("erin", "/ops", width=1440, height=1000)
+    erin = journey.open("erin", "/ops#incidents", width=1440, height=1000)
     expect(erin.locator("#incidents")).not_to_be_empty(timeout=20000)
     rows = erin.locator("#incidents > *").all_inner_texts()
     vpn = [row for row in rows if row.lower().startswith("vpn")]
