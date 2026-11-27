@@ -2028,7 +2028,7 @@ spec:
             - name: ZOO_ENABLE_QUORUM_AUTH
               value: "no"
             - name: ZOO_HEAP_SIZE
-              value: "1024"
+              value: "256"
             - name: ZOO_LOG_LEVEL
               value: "INFO"
             - name: ALLOW_ANONYMOUS_LOGIN

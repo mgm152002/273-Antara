@@ -25,6 +25,7 @@ clickhouse:
     requests: {cpu: 100m, memory: 1Gi}
     limits: {memory: 4Gi}
   zookeeper:
+    heapSize: 256
     resources:
       requests: {cpu: 50m, memory: 256Mi}
       limits: {memory: 512Mi}
