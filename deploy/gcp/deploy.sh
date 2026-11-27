@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source "$(dirname "$0")/env.sh"
+source "$STATE_FILE"
+cd "$GCP_DIR/../.."
+OVERLAY="$GCP_DIR/overlay"
+MODELS="qwen2.5:1.5b nomic-embed-text"
+APPS="api gateway agent tools ingest-cpu ingest-gpu reconciler"
+
+[ -f "$OVERLAY/login.env" ] || "$GCP_DIR/secrets.sh"
+render() { kubectl kustomize --load-restrictor LoadRestrictionsNone "$OVERLAY" | sed "s/ANTARA_HOST/$HOST/g"; }
+has_models() {
+  local list
+  list=$(kubectl -n antara exec "$1" -- ollama list 2>/dev/null) || return 1
+  for model in $MODELS; do grep -q "^$model" <<<"$list" || return 1; done
+}
+
+echo "==> Building images for arm64 and loading them on both nodes"
+docker build -q --platform linux/arm64 -t antara-app:dev . >/dev/null
+docker build -q --platform linux/arm64 -t antara-signoz-udf:v0.0.1 deploy/signoz/udf >/dev/null
+worker_ip=$(node_ip antara-worker 'accessConfigs[0].natIP')
+for host in "$PUBLIC_IP" "$worker_ip"; do
+  docker save antara-app:dev antara-signoz-udf:v0.0.1 | ssh_node "$host" sudo k3s ctr images import - >/dev/null
+done
+
+echo "==> Applying the manifests"
+kubectl apply -f deploy/signoz/crds.yaml >/dev/null
+kubectl wait --for=condition=Established --timeout=60s crd/clickhouseinstallations.clickhouse.altinity.com >/dev/null
+kubectl -n antara delete job signoz-telemetrystore-migrator --ignore-not-found >/dev/null 2>&1 || true
+render | kubectl apply -f - >/dev/null
+
+echo "==> Making sure both Ollama copies have the models"
+until [ "$(kubectl -n antara get pods -l app=ollama --no-headers 2>/dev/null | grep -c Running)" -ge 2 ]; do sleep 5; done
+missing=""
+for pod in $(kubectl -n antara get pods -l app=ollama -o jsonpath='{.items[*].metadata.name}'); do
+  has_models "$pod" || missing="$missing $pod"
+done
+if [ -n "$missing" ]; then
+  kubectl -n antara delete networkpolicy default-deny allow-egress-inside-cluster --ignore-not-found >/dev/null
+  for pod in $missing; do
+    for model in $MODELS; do kubectl -n antara exec "$pod" -- ollama pull "$model" >/dev/null; done
+  done
+  render | kubectl apply -f - >/dev/null
+fi
+
+echo "==> Rolling out the app"
+for name in $APPS; do kubectl -n antara rollout restart "deploy/$name" >/dev/null; done
+for name in $APPS; do kubectl -n antara rollout status "deploy/$name" --timeout=600s >/dev/null; done
+
+echo "==> Waiting for https://$HOST"
+for _ in $(seq 1 60); do
+  curl -fs -o /dev/null "https://$HOST/healthz" && break
+  sleep 5
+done
+curl -fs -o /dev/null "https://$HOST/healthz" || { echo "https://$HOST is not answering yet" >&2; exit 1; }
+
+echo "==> Loading the demo documents"
+ANTARA_URL="https://$HOST" ANTARA_SERVICE_TOKEN="$(grep '^SERVICE_TOKEN=' "$OVERLAY/login.env" | cut -d= -f2-)" scripts/seed.sh
+
+echo "Antara is live at https://$HOST  (ops console: https://$HOST/ops, SigNoz: https://$HOST/signoz)"
+echo "Users: alice carol dave erin   Password: $(cat "$GCP_DIR/.demo-password" 2>/dev/null || echo 'see deploy/gcp/.demo-password')"
