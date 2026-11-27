@@ -71,7 +71,7 @@ class Settings(BaseSettings):
     access_write_seconds: int = 7 * 86400
 
     cache_similarity: float = 0.95
-    cache_ttl_hours: int = 24
+    cache_ttl_hours: int = 7 * 24
     cache_min_citation_score: float = 0.6
     answer_min_score: float = 0.6
     max_ingest_backlog: int = 500
