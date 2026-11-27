@@ -17,10 +17,10 @@ The user picker uses ITSM role names. The access groups behind them are unchange
 
 1. Mac plugged in, sleep off: `caffeinate -d` in a terminal.
 2. Cluster up: `colima start --cpu 8 --memory 16 && scripts/local-cluster.sh`, then `kubectl -n antara get pods` until all 34 are Running. The console's Cluster panel should show Node 1 and Node 2 both Ready with 17 pods each.
-3. Warm up and verify: `python -m evals.run --cases evals/demo.json` must print **62/62**. This also warms the model.
+3. Warm up and verify: `python -m evals.run --cases evals/demo.json` must print **74/74**. This also warms the model. Eval cases ask as `eval-*` users and resolve incidents only they opened, but their outage reports would join open demo incidents, so run the evals before step 5.
 4. Warm the answer cache: `scripts/warm.sh` asks every suggested question once as each demo user, so clicking a suggestion answers in under a second. It takes about 8 minutes from cold and lasts 24 hours; `--browse` also warms the Browse dropdown (about 20 minutes). It skips anything that would file a ticket, access request or incident.
-5. Close leftover test incidents so the console starts clean:
-   `kubectl -n antara exec app-db-0 -- psql -U antara -c "update incidents set status='CLOSED', updated_at=now() where status='OPEN'"`
+5. Load the demo story (about 5 minutes): `scripts/demo-data.sh fresh` clears tickets, approvals, incidents and the event log, then plays [demo/scenarios.json](../demo/scenarios.json) through the public API: six colleagues report the VPN outage (one incident, with a service desk update), an email outage that is already resolved, a phishing report, five tickets, and access requests (three waiting for carol, one approved, one denied, a contractor's refused). Run it within an hour of going live: a new outage report joins an open incident only while that incident has had activity in the last 60 minutes. Pending requests escalate to dave after 2 minutes, which is part of the story.
+   Check the UI with `python -m evals.ux` (needs `pip install -e '.[ux]'` and `playwright install chromium` once): 16 journeys walk each persona through the helpdesk and the console.
 6. Open both windows and hard-refresh (Cmd+Shift+R). On the console, check that the guardrails panel says "0 requests left the cluster" (it checks by itself on load) and that **See it fail** says Sealed.
 7. Open SigNoz (`/signoz`, no login) in a tab: Services for the overview, Traces for one question end to end.
 8. Keep a screen recording of a full run as a backup.
