@@ -1,0 +1,103 @@
+# Scaled-down stack for UI/UX review on a laptop.
+# Layered on top of docker-compose.yml; use scripts/lite.sh rather than calling this directly.
+#
+# Differences from the full compose stack:
+# - one ingest worker (no GPU lane; the dispatcher falls back to CPU) and no reconciler
+# - the small 1.5B chat model, one request at a time through the gateway
+# - two concurrent activities per worker, memory and CPU caps on every container
+# - every port bound to 127.0.0.1 and moved off the defaults so it does not clash
+#   with anything else on the machine (web app on http://localhost:8010)
+
+x-lite-env: &lite-env
+  TEMPORAL_ADDRESS: temporal:7233
+  DATABASE_URL: postgresql://antara:antara@app-db:5432/antara
+  S3_ENDPOINT: object-store:8333
+  LLM_BASE_URL: http://gateway:8080/v1
+  LLM_MODEL: ${LLM_MODEL:-qwen2.5:1.5b}
+  EMBEDDING_MODEL: ${EMBEDDING_MODEL:-nomic-embed-text}
+  TEMPORAL_METRICS_PORT: "9464"
+  MAX_CONCURRENT_ACTIVITIES: "2"
+  EMBED_BATCH_SIZE: "8"
+  ENVIRONMENT_LABEL: "local · lite"
+
+services:
+  temporal:
+    ports: !override
+      - "127.0.0.1:7243:7233"
+      - "127.0.0.1:8243:8233"
+    mem_limit: 512m
+    cpus: 1.0
+
+  app-db:
+    ports: !override
+      - "127.0.0.1:5443:5432"
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=50"]
+    mem_limit: 384m
+    cpus: 1.0
+
+  object-store:
+    ports: !override
+      - "127.0.0.1:8343:8333"
+    mem_limit: 256m
+    cpus: 0.5
+
+  gateway:
+    ports: !override
+      - "127.0.0.1:8098:8080"
+    environment:
+      LLM_UPSTREAM_URL: ${LLM_UPSTREAM_URL:-http://host.docker.internal:11434/v1}
+      SERVICE_NAME: gateway
+      GATEWAY_MAX_INFLIGHT_CHAT: "1"
+      GATEWAY_MAX_INFLIGHT_EMBED: "2"
+      GATEWAY_WAIT_SECONDS: "30"
+    mem_limit: 192m
+    cpus: 0.5
+
+  api:
+    ports: !override
+      - "127.0.0.1:8010:8000"
+    environment:
+      <<: *lite-env
+      SERVICE_NAME: api
+      AUTH_MODE: ${AUTH_MODE:-headers}
+      OIDC_ISSUER: http://localhost:8180/realms/antara
+      OIDC_JWKS_URL: http://keycloak:8080/realms/antara/protocol/openid-connect/certs
+      OPS_TARGET_URL: http://api:8000
+      GATEWAY_PODS_URL: http://gateway:8080
+    mem_limit: 256m
+    cpus: 1.0
+
+  ingest-cpu:
+    environment:
+      <<: *lite-env
+      WORKER_QUEUE: ingest-cpu
+      SERVICE_NAME: ingest-cpu
+    mem_limit: 256m
+    cpus: 0.5
+
+  agent:
+    environment:
+      <<: *lite-env
+      WORKER_QUEUE: agent
+      SERVICE_NAME: agent
+    mem_limit: 256m
+    cpus: 0.5
+
+  tools:
+    environment:
+      <<: *lite-env
+      WORKER_QUEUE: tools
+      SERVICE_NAME: tools
+    mem_limit: 192m
+    cpus: 0.5
+
+  # Not needed to look at the UI. Start them anyway with: scripts/lite.sh up --profile full
+  ingest-gpu:
+    profiles: ["full"]
+  reconciler:
+    profiles: ["full"]
+
+  keycloak:
+    ports: !override
+      - "127.0.0.1:8180:8080"
+    mem_limit: 768m

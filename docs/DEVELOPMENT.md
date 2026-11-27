@@ -28,6 +28,10 @@ The gateway forwards to Ollama on the host at `http://host.docker.internal:11434
 
 The schema files in `deploy/sql` only run on an empty database. After pulling new schema files, reset the local data with `docker compose -f deploy/compose/docker-compose.yml down -v`.
 
+### Lite stack for UI/UX review
+
+To look at the helpdesk and ops console without the full stack, `scripts/lite.sh up` starts 8 containers (about 650 MB in all) with the 1.5B model on the host's Ollama, then `scripts/lite.sh seed` loads the demo documents. The web app is at http://localhost:8010, and every port is bound to 127.0.0.1. There is no GPU lane, reconciler, SigNoz or Kubernetes, so the ops console's pod map, traces and chaos actions are empty or disabled. `scripts/lite.sh down` stops it and `scripts/lite.sh reset` also deletes its data.
+
 ## Demo identities
 
 In header mode the web app has an identity picker, and API calls send `X-User-Id` and `X-User-Groups`.
