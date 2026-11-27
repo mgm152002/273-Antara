@@ -141,8 +141,28 @@
   .sample .note { font-size: 10.5px; font-weight: 500; padding: 1px 6px; border-radius: 999px; background: var(--bg); color: var(--muted); text-transform: capitalize; }
   .sample.locked .note { display: none; }
   .everyday { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .everyday select { appearance: none; border: 1px solid var(--line); background: var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2364748b' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 9px center;
-                     border-radius: 6px; padding: 5px 28px 5px 10px; cursor: pointer; font-size: 12.5px; max-width: 100%; }
+  .everyday .hint { font-size: 12px; color: var(--muted); }
+  .browse-open { display: inline-flex; align-items: center; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 6px; padding: 5px 12px; cursor: pointer; font-size: 12.5px; font-weight: 600; }
+  .browse-open:hover { border-color: var(--accent); color: var(--accent); }
+  #browse { width: min(1080px, calc(100vw - 32px)); max-height: min(760px, calc(100vh - 48px)); padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); box-shadow: 0 24px 60px rgba(9, 16, 29, .28); }
+  #browse[open] { display: flex; flex-direction: column; }
+  #browse { margin: max(24px, 8vh) auto auto; }
+  #browse::backdrop { background: rgba(9, 16, 29, .45); }
+  .browse-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+  .browse-head h2 { margin: 0; font-size: 16px; font-weight: 600; flex: none; }
+  .browse-head input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); padding: 7px 10px; font: inherit; font-size: 13px; outline: none; }
+  .browse-head input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
+  .browse-close { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--muted); cursor: pointer; }
+  .browse-close:hover { color: var(--ink); border-color: var(--muted); }
+  @media (max-width: 560px) { .browse-head { flex-wrap: wrap; } .browse-head input { order: 3; flex-basis: 100%; } .browse-head h2 { flex: 1; } }
+  .browse-groups { overflow-y: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 28px; padding: 12px 18px 18px; }
+  @media (max-width: 760px) { .browse-groups { grid-template-columns: minmax(0, 1fr); } }
+  .browse-group h3 { margin: 10px 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .browse-group ul { list-style: none; margin: 0; padding: 0; }
+  .browse-q { display: block; width: 100%; text-align: left; border: 0; border-radius: 6px; background: transparent; color: var(--ink); padding: 7px 10px; margin: 0 -10px; font: inherit; font-size: 13.5px; line-height: 1.4; cursor: pointer; }
+  .browse-q:hover, .browse-q:focus-visible { background: var(--accent-tint); outline: none; }
+  .browse-q[data-kind]::after { content: attr(data-kind); display: inline-block; margin-left: 8px; padding: 0 7px; border-radius: 999px; background: var(--warn-tint); color: var(--warn); font-size: 11px; font-weight: 600; vertical-align: 1px; }
+  .browse-empty { margin: 0; padding: 0 18px 18px; color: var(--muted); font-size: 13px; }
 
   .docs-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); gap: 16px; align-items: start; }
   @media (max-width: 1000px) { .docs-grid { grid-template-columns: minmax(0, 1fr); } }
@@ -261,40 +281,62 @@
         </div>
       </div>
       <div class="everyday">
-        <label class="label" for="helpdesk-samples">Browse</label>
-        <select id="helpdesk-samples">
-          <option value="">Choose a question…</option>
-          <optgroup label="IT support">
-            <option>How does a new contractor get VPN access, and when does it expire?</option>
-            <option>What must a new hire set up before connecting to the VPN for the first time?</option>
-            <option>Does a 250 USD monitor for my desk need my manager's approval?</option>
-            <option>What must a manager do before an employee's last day?</option>
-            <option>What is required before travelling abroad with a company laptop?</option>
-            <option>How do I move my authenticator app to a new phone?</option>
-          </optgroup>
-          <optgroup label="Security &amp; compliance">
-            <option>Where may customer email addresses and phone numbers be stored?</option>
-            <option>Which customer data counts as restricted, and where must it live?</option>
-            <option>How quickly must a lost or stolen laptop be reported, and what happens next?</option>
-            <option>What should staff do after entering their password on a phishing page?</option>
-            <option>Which AI coding assistants are we allowed to use with company source code?</option>
-          </optgroup>
-          <optgroup label="Engineering &amp; operations">
-            <option>How many approving reviews does a change to authentication or payments require?</option>
-            <option>When can the payments service be deployed?</option>
-            <option>Who may initiate a failover to the disaster recovery site, and how often is it tested?</option>
-            <option>How often are databases backed up, and how long are backups retained?</option>
-            <option>How do engineers get into the prod cluster?</option>
-            <option>What must be in place before a production deploy, and what if error rates double afterwards?</option>
-          </optgroup>
-          <optgroup label="Requests &amp; incidents">
-            <option>I need read access to the production database for the Q4 revenue reconciliation</option>
-            <option>Please create a ticket: the boardroom display on floor 3 will not connect to laptops for the 2 PM client call</option>
-            <option>The VPN is down for the whole finance team, what should we do?</option>
-            <option>Email is down across the sales floor, any workaround?</option>
-          </optgroup>
-        </select>
+        <button type="button" id="browse-open" class="browse-open" aria-haspopup="dialog">Browse all questions</button>
+        <span class="hint">Business scenarios across IT, security and engineering</span>
       </div>
+      <dialog id="browse" aria-labelledby="browse-title">
+        <div class="browse-head">
+          <h2 id="browse-title">Browse questions</h2>
+          <input id="browse-filter" type="search" placeholder="Filter questions" aria-label="Filter questions" autocomplete="off">
+          <button type="button" id="browse-close" class="browse-close" aria-label="Close">
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <div class="browse-groups">
+          <section class="browse-group">
+            <h3>IT support</h3>
+            <ul>
+              <li><button type="button" class="browse-q">A contractor starts Monday on a three-month engagement. How do they get VPN access, and when does it expire?</button></li>
+              <li><button type="button" class="browse-q">What must a remote new hire set up before connecting to the VPN on their first day?</button></li>
+              <li><button type="button" class="browse-q">A designer wants a 250 USD second monitor for their desk. Does that purchase need manager approval?</button></li>
+              <li><button type="button" class="browse-q">An engineer resigns and their last day is Friday. What must their manager do before then?</button></li>
+              <li><button type="button" class="browse-q">A sales lead is taking a company laptop to a customer meeting abroad. What is required before travelling?</button></li>
+              <li><button type="button" class="browse-q">An employee is replacing their phone. How do they move their authenticator app to the new phone?</button></li>
+            </ul>
+          </section>
+          <section class="browse-group">
+            <h3>Security &amp; compliance</h3>
+            <ul>
+              <li><button type="button" class="browse-q">A support agent wants to track customer email addresses and phone numbers in a spreadsheet. Is that allowed?</button></li>
+              <li><button type="button" class="browse-q">We signed a new enterprise customer. Which of their data counts as restricted, and where must it live?</button></li>
+              <li><button type="button" class="browse-q">An account manager's laptop was stolen this morning. How quickly must it be reported, and what happens next?</button></li>
+              <li><button type="button" class="browse-q">What must a finance clerk do after typing their password into a phishing page that looked like payroll?</button></li>
+              <li><button type="button" class="browse-q">Engineering wants an AI coding assistant for company source code. Under what conditions is that allowed?</button></li>
+            </ul>
+          </section>
+          <section class="browse-group">
+            <h3>Engineering &amp; operations</h3>
+            <ul>
+              <li><button type="button" class="browse-q">A pull request changes payments code. How many approving reviews does it need?</button></li>
+              <li><button type="button" class="browse-q">A payments fix is ready on Friday afternoon. When can the payments service be deployed?</button></li>
+              <li><button type="button" class="browse-q">The primary region is degraded. Who may initiate a failover to the disaster recovery site, and how often is it tested?</button></li>
+              <li><button type="button" class="browse-q">An auditor asks how often databases are backed up and how long backups are retained. What do we tell them?</button></li>
+              <li><button type="button" class="browse-q">An on-call engineer is paged at night. How do they get into the prod cluster?</button></li>
+              <li><button type="button" class="browse-q">A release ships to production tonight. What must be in place first, and what if error rates double afterwards?</button></li>
+            </ul>
+          </section>
+          <section class="browse-group">
+            <h3>Requests &amp; incidents</h3>
+            <ul>
+              <li><button type="button" class="browse-q" data-kind="Files an access request">I need read access to the production database for the Q4 revenue reconciliation</button></li>
+              <li><button type="button" class="browse-q" data-kind="Opens a ticket">Please create a ticket: the boardroom display on floor 3 will not connect to laptops for the 2 PM client call</button></li>
+              <li><button type="button" class="browse-q" data-kind="Reports an incident">The VPN is down for the whole finance team, what should we do?</button></li>
+              <li><button type="button" class="browse-q" data-kind="Reports an incident">Email is down across the sales floor, any workaround?</button></li>
+            </ul>
+          </section>
+        </div>
+        <p id="browse-empty" class="browse-empty" hidden>No question matches that filter.</p>
+      </dialog>
     </div>
   </section>
   </div>
@@ -933,10 +975,37 @@ for (const button of document.querySelectorAll(".sample")) {
   button.dataset.label = button.textContent.trim();
   button.addEventListener("click", () => askSample(button.dataset.q));
 }
-$("helpdesk-samples").addEventListener("change", (event) => {
-  if (event.target.value) askSample(event.target.value);
-  event.target.value = "";
+const browse = $("browse");
+function filterBrowse() {
+  const words = $("browse-filter").value.toLowerCase().split(/\s+/).filter(Boolean);
+  let shown = 0;
+  for (const group of browse.querySelectorAll(".browse-group")) {
+    let visible = 0;
+    for (const button of group.querySelectorAll(".browse-q")) {
+      const text = button.textContent.toLowerCase();
+      const match = words.every((word) => text.includes(word));
+      button.parentElement.hidden = !match;
+      visible += match;
+    }
+    group.hidden = !visible;
+    shown += visible;
+  }
+  $("browse-empty").hidden = shown > 0;
+}
+$("browse-open").addEventListener("click", () => {
+  $("browse-filter").value = "";
+  filterBrowse();
+  browse.showModal();
 });
+$("browse-close").addEventListener("click", () => browse.close());
+$("browse-filter").addEventListener("input", filterBrowse);
+browse.addEventListener("click", (event) => { if (event.target === browse) browse.close(); });
+for (const button of browse.querySelectorAll(".browse-q")) {
+  button.addEventListener("click", () => {
+    browse.close();
+    askSample(button.textContent.trim());
+  });
+}
 antaraSession.remember($("who"), "antara_user");
 antaraSession.menu($("who"));
 $("who").addEventListener("change", () => {

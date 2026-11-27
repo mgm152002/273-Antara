@@ -310,6 +310,22 @@ def theme_modes(journey: Journey) -> None:
     expect(ops.locator(".theme-toggle")).to_have_text(re.compile("Dark"))
 
 
+def browse_panel(journey: Journey) -> None:
+    page = journey.open("alice")
+    page.locator("#browse-open").click()
+    expect(page.locator("#browse")).to_be_visible()
+    journey.check(page.locator("#browse .browse-q").count() == 21, "the Browse panel does not list 21 questions")
+    page.fill("#browse-filter", "backed up")
+    shown = page.locator("#browse .browse-q:visible")
+    journey.check(shown.count() == 1, f"filtering for 'backed up' shows {shown.count()} questions")
+    before = page.locator(".msg.bot").count()
+    shown.first.click()
+    expect(page.locator("#browse")).to_be_hidden()
+    result = settle(page.locator(".msg.bot").nth(before))
+    journey.check("15 minutes" in result["answer"], f"backup answer lacks 15 minutes: {result['answer'][:160]}")
+    journey.check("cache" not in result["chips"], f"a cache chip is shown: {result['chips']}")
+
+
 def ops_console(journey: Journey) -> None:
     erin = journey.open("erin", "/ops#incidents", width=1440, height=1000)
     expect(erin.locator("#incidents")).not_to_be_empty(timeout=20000)
@@ -344,6 +360,7 @@ JOURNEYS: dict[str, Callable[[Journey], None]] = {
     "switch-clears": switch_clears,
     "mobile": mobile,
     "theme-modes": theme_modes,
+    "browse-panel": browse_panel,
     "ops-console": ops_console,
 }
 

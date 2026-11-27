@@ -21,28 +21,28 @@ class Samples(HTMLParser):
         self.chips: list[tuple[str, set[str]]] = []
         self.browse: list[str] = []
         self._select = ""
-        self._option = False
+        self._browse = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = {key: value or "" for key, value in attrs}
         if tag == "select":
             self._select = values.get("id", "")
-        elif tag == "option":
-            self._option = True
-            if self._select == "who" and "|" in values.get("value", ""):
-                user, groups = values["value"].split("|", 1)
-                self.users.append((user, groups))
+        elif tag == "option" and self._select == "who" and "|" in values.get("value", ""):
+            user, groups = values["value"].split("|", 1)
+            self.users.append((user, groups))
         elif tag == "button" and "sample" in values.get("class", "").split():
             self.chips.append((values["data-q"], set(values["data-groups"].split(","))))
+        elif tag == "button" and "browse-q" in values.get("class", "").split():
+            self._browse = True
 
     def handle_endtag(self, tag: str) -> None:
         if tag == "select":
             self._select = ""
-        elif tag == "option":
-            self._option = False
+        elif tag == "button":
+            self._browse = False
 
     def handle_data(self, data: str) -> None:
-        if self._option and self._select == "helpdesk-samples" and data.strip() and not data.startswith("Choose"):
+        if self._browse and data.strip():
             self.browse.append(data.strip())
 
 
@@ -63,7 +63,7 @@ def plan(samples: Samples, browse: bool) -> list[tuple[str, str, str]]:
 
 async def ask(client: httpx.AsyncClient, user: str, groups: str, question: str, timeout: float) -> tuple[str, bool]:
     headers = {"X-User-Id": user, "X-User-Groups": groups}
-    if token := os.environ.get("ANTARA_SERVICE_TOKEN"):
+    if token := os.environ.get("ANTARA_SERVICE_TOKEN") or os.environ.get("SERVICE_TOKEN"):
         headers["Authorization"] = f"Bearer {token}"
     run_id = (await client.post("/agent/runs", json={"question": question}, headers=headers)).json()["run_id"]
     started = time.perf_counter()
@@ -101,7 +101,7 @@ def main() -> None:
     parser.add_argument("--api", default="http://localhost:8000")
     parser.add_argument("--concurrency", type=int, default=3)
     parser.add_argument("--timeout", type=float, default=180)
-    parser.add_argument("--browse", action="store_true", help="also warm the Browse dropdown questions")
+    parser.add_argument("--browse", action="store_true", help="also warm the Browse panel questions")
     args = parser.parse_args()
     asyncio.run(warm(args.api, args.concurrency, args.timeout, args.browse))
 

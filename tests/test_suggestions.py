@@ -9,10 +9,10 @@ from common.models import Intent
 
 PAGE = (Path(__file__).parents[1] / "api" / "static" / "index.html").read_text()
 CHIPS = [html.unescape(q) for q in re.findall(r'class="sample"[^>]*data-q="([^"]+)"', PAGE)]
-BROWSE = re.search(r'<select id="helpdesk-samples">(.*?)</select>', PAGE, re.S).group(1)
+BROWSE = re.search(r'<dialog id="browse"[^>]*>(.*?)</dialog>', PAGE, re.S).group(1)
 GROUPS = {
-    html.unescape(label): [html.unescape(q) for q in re.findall(r"<option>([^<]+)</option>", body)]
-    for label, body in re.findall(r'<optgroup label="([^"]+)">(.*?)</optgroup>', BROWSE, re.S)
+    html.unescape(label): [html.unescape(q) for q in re.findall(r'class="browse-q"[^>]*>([^<]+)</button>', body)]
+    for label, body in re.findall(r'<section class="browse-group">\s*<h3>([^<]+)</h3>(.*?)</section>', BROWSE, re.S)
 }
 QUESTIONS = CHIPS + [q for label, qs in GROUPS.items() if label != "Requests & incidents" for q in qs]
 
@@ -31,3 +31,9 @@ def test_the_request_suggestions_take_their_action_paths() -> None:
 def test_there_are_fifteen_suggestions_and_twenty_one_browse_questions() -> None:
     assert len(CHIPS) == 15
     assert sum(len(qs) for qs in GROUPS.values()) == 21
+
+
+def test_browse_questions_open_in_a_panel_instead_of_a_dropdown() -> None:
+    assert '<select id="helpdesk-samples"' not in PAGE
+    assert 'id="browse-open"' in PAGE
+    assert list(GROUPS) == ["IT support", "Security & compliance", "Engineering & operations", "Requests & incidents"]
