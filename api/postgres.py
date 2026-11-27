@@ -272,3 +272,87 @@ class PostgresRequestLog:
             "revoked_at",
         )
         return [dict(zip(keys, row, strict=True)) for row in rows]
+
+
+TICKET_COLUMNS = (
+    "ticket_id",
+    "title",
+    "priority",
+    "status",
+    "requester_id",
+    "assignee_id",
+    "created_at",
+    "updated_at",
+)
+
+
+class PostgresTicketDesk:
+    def __init__(self, pool: AsyncConnectionPool) -> None:
+        self._pool = pool
+
+    async def tickets(self, open_only: bool, assignee_id: str | None, limit: int) -> list[dict[str, Any]]:
+        async with self._pool.connection() as conn:
+            rows = await (
+                await conn.execute(
+                    "SELECT ticket_id::text, title, priority, status, requester_id, assignee_id, created_at, "
+                    "updated_at FROM tickets WHERE (NOT %s OR status <> 'RESOLVED') "
+                    "AND (%s::text IS NULL OR assignee_id = %s) ORDER BY created_at LIMIT %s",
+                    (open_only, assignee_id, assignee_id, limit),
+                )
+            ).fetchall()
+        return [dict(zip(TICKET_COLUMNS, row, strict=True)) for row in rows]
+
+    async def ticket(self, ticket_id: str) -> dict[str, Any] | None:
+        async with self._pool.connection() as conn:
+            row = await (
+                await conn.execute(
+                    "SELECT ticket_id::text, title, priority, status, requester_id, assignee_id, created_at, "
+                    "updated_at, description FROM tickets WHERE ticket_id::text = %s",
+                    (ticket_id,),
+                )
+            ).fetchone()
+            if row is None:
+                return None
+            comments = await (
+                await conn.execute(
+                    "SELECT author_id, text, created_at FROM ticket_comments WHERE ticket_id = %s "
+                    "ORDER BY created_at, comment_id",
+                    (row[0],),
+                )
+            ).fetchall()
+        return {
+            **dict(zip(TICKET_COLUMNS, row[:8], strict=True)),
+            "description": row[8],
+            "comments": [{"author_id": c[0], "text": c[1], "created_at": c[2]} for c in comments],
+        }
+
+    async def assign(self, ticket_id: str, assignee_id: str) -> None:
+        async with self._pool.connection() as conn:
+            await conn.execute(
+                "UPDATE tickets SET assignee_id = %s, updated_at = now(), "
+                "status = CASE WHEN status = 'OPEN' THEN 'IN_PROGRESS' ELSE status END WHERE ticket_id::text = %s",
+                (assignee_id, ticket_id),
+            )
+
+    async def comment(self, ticket_id: str, author_id: str, text: str, status: str | None) -> None:
+        async with self._pool.connection() as conn, conn.transaction():
+            await conn.execute(
+                "INSERT INTO ticket_comments (ticket_id, author_id, text) VALUES (%s, %s, %s)",
+                (ticket_id, author_id, text),
+            )
+            await conn.execute(
+                "UPDATE tickets SET updated_at = now(), status = COALESCE(%s, status) WHERE ticket_id::text = %s",
+                (status, ticket_id),
+            )
+
+    async def handoff(self, run_id: str, requester_id: str, title: str, description: str, priority: str) -> str:
+        async with self._pool.connection() as conn:
+            row = await (
+                await conn.execute(
+                    "INSERT INTO tickets (title, description, priority, requester_id, handoff_run_id) "
+                    "VALUES (%s, %s, %s, %s, %s) ON CONFLICT (handoff_run_id) "
+                    "DO UPDATE SET handoff_run_id = EXCLUDED.handoff_run_id RETURNING ticket_id::text",
+                    (title, description, priority, requester_id, run_id),
+                )
+            ).fetchone()
+        return row[0]
