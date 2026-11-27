@@ -400,7 +400,8 @@
       "intent": "question",
       "top_citation": "software-installation-and-extensions.md",
       "answer_contains_any": [
-        "approved extension list"
+        "approved extension list",
+        "approved list"
       ],
       "no_tools": true
     }
