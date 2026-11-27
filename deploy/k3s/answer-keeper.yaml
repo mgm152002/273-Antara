@@ -1,0 +1,31 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: answer-keeper
+  namespace: antara
+spec:
+  schedule: "0 9 * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 21600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 5400
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels: {app: answer-keeper}
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: answer-keeper
+              image: antara-app:dev
+              imagePullPolicy: Never
+              command: ["python", "scripts/warm.py", "--api", "http://api:8000", "--browse", "--concurrency", "2", "--timeout", "300"]
+              envFrom:
+                - secretRef: {name: antara-secrets, optional: true}
+              resources:
+                requests: {cpu: 20m, memory: 64Mi}
+                limits: {memory: 256Mi}

@@ -66,4 +66,7 @@ curl -fs -o /dev/null "https://$HOST/healthz" || { echo "https://$HOST is not an
 echo "==> Loading the demo documents"
 ANTARA_URL="https://$HOST" scripts/seed.sh
 
+echo "==> Answering every suggested question in the background"
+kubectl -n antara create job --from=cronjob/answer-keeper "answer-keeper-$(date +%s)" >/dev/null
+
 echo "Antara is live at https://$HOST  (ops console: https://$HOST/ops, SigNoz: https://$HOST/signoz)"

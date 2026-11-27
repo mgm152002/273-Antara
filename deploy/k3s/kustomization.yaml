@@ -9,6 +9,7 @@ resources:
   - gpu.yaml
   - models.yaml
   - app.yaml
+  - answer-keeper.yaml
   - keda.yaml
   - network-policy.yaml
   - observability.yaml

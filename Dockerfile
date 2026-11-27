@@ -11,6 +11,7 @@ COPY agent ./agent
 COPY gateway ./gateway
 COPY reconciler ./reconciler
 COPY loadtest ./loadtest
+COPY scripts/warm.py ./scripts/warm.py
 
 RUN pip install --no-cache-dir .
 

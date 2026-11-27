@@ -38,4 +38,5 @@ done
 for name in api gateway agent tools ingest-cpu ingest-gpu reconciler; do
   kubectl -n antara rollout status "deploy/$name" --timeout=180s >/dev/null
 done
-echo "Antara redeployed on local k3s"
+kubectl -n antara create job --from=cronjob/answer-keeper "answer-keeper-$(date +%s)" >/dev/null
+echo "Antara redeployed on local k3s; suggested answers are being prepared in the background"
