@@ -431,8 +431,15 @@ async function headers(extra = {}) {
   return { "X-User-Id": user, "X-User-Groups": groups, ...extra };
 }
 
+const OFFLINE = "Couldn't reach Antara. Check your connection and try again.";
+
 async function api(path, options = {}) {
-  const response = await fetch(path, { ...options, headers: await headers(options.headers) });
+  let response;
+  try {
+    response = await fetch(path, { ...options, headers: await headers(options.headers) });
+  } catch (_) {
+    throw new Error(OFFLINE);
+  }
   if (response.status === 401 && auth.mode === "oidc") { await login(); throw new Error("Signing in again"); }
   if (response.status === 401 && auth.mode === "password") { await antaraLogin.prompt("Your session ended. Sign in again."); throw new Error("Signed in again; try once more"); }
   if (!response.ok) {
@@ -809,7 +816,7 @@ async function loadDocs() {
   }
 }
 
-const ACRONYMS = { vpn: "VPN", api: "API", ai: "AI", hr: "HR", mfa: "MFA", sso: "SSO", wifi: "Wi-Fi", sev: "SEV", ux: "UX" };
+const ACRONYMS = { vpn: "VPN", api: "API", ai: "AI", hr: "HR", mfa: "MFA", sso: "SSO", wifi: "Wi-Fi", sev: "SEV", ux: "UX", faq: "FAQ" };
 
 function readable(title) {
   const words = title.replace(/\.(md|txt|pdf)$/, "").split(/[-_ ]+/);
