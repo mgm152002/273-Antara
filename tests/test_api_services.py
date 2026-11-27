@@ -312,3 +312,14 @@ async def test_an_incident_shows_the_latest_update_to_its_reporters() -> None:
     assert resolved["updated_at"] == "2026-11-27T11:30:00+00:00"
     waiting = next(item for item in items if item["id"] == "i-3")
     assert (waiting["detail"], waiting["updated_at"]) == (None, "2026-11-27T11:00:00+00:00")
+
+
+async def test_each_approval_says_how_long_the_access_would_last() -> None:
+    class Inbox(FakeInbox):
+        async def pending(self, escalated_only: bool) -> list[dict[str, object]]:
+            return [{"approval_id": "a1", "role": "read"}, {"approval_id": "a2", "role": "admin"}]
+
+    leases = {"read": 2_592_000, "write": 604_800}
+    items = await services.approvals_for(CAROL, Inbox(), leases)
+    assert [item["lasts_seconds"] for item in items] == [2_592_000, 604_800]
+    assert "lasts_seconds" not in (await services.approvals_for(CAROL, Inbox()))[0]

@@ -1,5 +1,6 @@
 import re
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -178,10 +179,16 @@ async def register_upload(
     )
 
 
-async def approvals_for(user: UserContext, inbox: ApprovalInbox) -> list[dict[str, object]]:
+async def approvals_for(
+    user: UserContext, inbox: ApprovalInbox, lease_seconds: Mapping[str, int] | None = None
+) -> list[dict[str, object]]:
     if not can_view_inbox(user):
         raise ForbiddenError("Only approvers can see the approvals inbox")
-    return await inbox.pending(sees_only_escalated(user))
+    items = await inbox.pending(sees_only_escalated(user))
+    if not lease_seconds:
+        return items
+    shortest = min(lease_seconds.values())
+    return [{**item, "lasts_seconds": lease_seconds.get(str(item["role"]), shortest)} for item in items]
 
 
 async def decide(approval_id: str, user: UserContext, approved: bool, inbox: ApprovalInbox) -> DecisionOutcome:
