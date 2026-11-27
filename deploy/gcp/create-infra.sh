@@ -2,6 +2,7 @@
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 TEAM_CIDR="${TEAM_CIDR:-$(curl -s https://api.ipify.org)/32}"
+if [ "${1:-}" != worker ]; then
 [ -f "$STATE_FILE" ] && { echo "Already created; see $STATE_FILE" >&2; exit 1; }
 
 gc services enable compute.googleapis.com
@@ -18,17 +19,26 @@ rule internal --direction INGRESS --allow all --source-ranges "$SUBNET_CIDR"
 chmod 600 "$KEY_FILE"
 
 gc compute addresses create "$ANTARA_NAME-ip" --region "$GCP_REGION"
+fi
 public_ip=$(gc compute addresses describe "$ANTARA_NAME-ip" --region "$GCP_REGION" --format 'value(address)')
 
 launch() {
-  gc compute instances create "$1" --zone "$GCP_ZONE" --machine-type "$NODE_TYPE" \
+  gc compute instances create "$1" --zone "${ZONE:-$GCP_ZONE}" --machine-type "$2" \
     --image-family ubuntu-2404-lts-arm64 --image-project ubuntu-os-cloud \
-    --boot-disk-size "${DISK_GB}GB" --boot-disk-type pd-balanced \
+    --boot-disk-size "${DISK_GB}GB" --boot-disk-type "$(disk_type "$2")" \
     --subnet "$ANTARA_NAME" --tags "$ANTARA_NAME" --labels project=antara \
-    --metadata "ssh-keys=ubuntu:$(cat "$KEY_FILE.pub")" "${@:2}"
+    --metadata "ssh-keys=ubuntu:$(cat "$KEY_FILE.pub")" "${@:3}"
 }
-launch antara-server --address "$public_ip"
-launch antara-worker
+launch_worker() {
+  for ZONE in $WORKER_ZONES; do
+    launch antara-worker "$WORKER_TYPE" && return 0
+    echo "No $WORKER_TYPE capacity in $ZONE; trying the next zone" >&2
+  done
+  return 1
+}
+[ "${1:-}" = worker ] && { launch_worker; exit 0; }
+launch antara-server "$NODE_TYPE" --address "$public_ip"
+launch_worker
 
 cat > "$STATE_FILE" <<STATE
 PUBLIC_IP=$public_ip

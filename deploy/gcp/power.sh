@@ -5,11 +5,11 @@ source "$STATE_FILE"
 
 case "${1:-}" in
   start)
-    gc compute instances start antara-server antara-worker --zone "$GCP_ZONE" >/dev/null
+    for node in antara-server antara-worker; do gc compute instances start "$node" --zone "$(zone_of "$node")" >/dev/null; done
     echo "Both nodes running; the app is back at https://$HOST in a few minutes"
     ;;
   stop)
-    gc compute instances stop antara-server antara-worker --zone "$GCP_ZONE" >/dev/null
+    for node in antara-server antara-worker; do gc compute instances stop "$node" --zone "$(zone_of "$node")" >/dev/null; done
     echo "Both nodes stopped (disks and the static IP are still billed while stopped)"
     ;;
   status)

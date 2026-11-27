@@ -4,7 +4,10 @@ source "$(dirname "$0")/env.sh"
 
 read -r -p "Delete both Antara nodes, their disks, the static IP, the firewall rules and the network in $GCP_PROJECT for good? Type 'delete': " answer
 [ "$answer" = delete ] || { echo "Nothing deleted"; exit 1; }
-gc compute instances delete antara-server antara-worker --zone "$GCP_ZONE" || true
+for node in antara-server antara-worker; do
+  zone=$(zone_of "$node")
+  [ -n "$zone" ] && gc compute instances delete "$node" --zone "$zone" || true
+done
 gc compute addresses delete "$ANTARA_NAME-ip" --region "$GCP_REGION" || true
 for rule in $(gc compute firewall-rules list --filter "network~/$ANTARA_NAME\$" --format 'value(name)'); do
   gc compute firewall-rules delete "$rule" || true
