@@ -178,7 +178,20 @@
   .btn.quiet { background: var(--panel); color: var(--ink); border-color: var(--line); }
   .btn.deny { background: var(--panel); color: var(--bad); border-color: var(--line); }
   .btn:disabled { opacity: .45; cursor: default; }
-  #inbox > .empty, #docs > .empty { padding: 12px 16px; }
+  #inbox > .empty, #docs > .empty, #requests > .empty { padding: 12px 16px; }
+  .requests { list-style: none; margin: 0; padding: 0; }
+  .request { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 16px; border-bottom: 1px solid var(--hair); }
+  .request:last-child { border-bottom: 0; }
+  .request .kind { font: 500 11px/1.4 var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .request .title { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+  .request .state { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
+  .request .detail { grid-column: 1 / -1; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
+  .request .detail span { color: var(--muted); }
+  .request .when { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
+  .request.closed .title { font-weight: 500; color: var(--muted); }
+  .show-filter { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--hair); }
+  .show-filter button { font: inherit; font-size: 12px; padding: 3px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+  .show-filter button[aria-pressed="true"] { background: var(--panel); color: var(--ink); font-weight: 600; }
   .doclist { list-style: none; margin: 0; padding: 0; max-height: 46vh; overflow-y: auto; }
   .doclist li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 9px 16px; border-bottom: 1px solid var(--hair); align-items: center; }
   .doclist li:last-child { border-bottom: 0; }
@@ -210,6 +223,7 @@
   <nav class="side-nav">
     <span class="group">Helpdesk</span>
     <a href="/#assistant" data-page="assistant">Assistant</a>
+    <a href="/#requests" data-page="requests">My requests<span class="count" id="nav-requests"></span></a>
     <a href="/#documents" data-page="documents">Documents<span class="count" id="nav-docs"></span></a>
     <a href="/#approvals" data-page="approvals" id="nav-approvals" hidden>Approvals<span class="count alert" id="nav-inbox"></span></a>
     <span class="group" data-needs="operators" hidden>Operations</span>
@@ -363,6 +377,19 @@
       </details>
     </section>
     </div>
+  </div>
+  <div class="page" data-page="requests" hidden>
+    <div class="page-head"><div><h1>My requests</h1><p>Tickets, access requests and incidents you raised through the assistant, and where each one stands.</p></div></div>
+    <section class="panel">
+      <div class="panel-head"><h2>Requests</h2>
+        <div class="show-filter" role="group" aria-label="Show">
+          <button type="button" data-show="all" aria-pressed="true">All</button>
+          <button type="button" data-show="open" aria-pressed="false">Open</button>
+        </div>
+      </div>
+      <div id="requests"></div>
+      <div id="requests-error" class="error"></div>
+    </section>
   </div>
   <div class="page" data-page="approvals" hidden>
     <div class="page-head"><div><h1>Approvals</h1><p>Access requests waiting for a decision. A request nobody decides within 2 minutes escalates to a security lead.</p></div></div>
@@ -923,6 +950,54 @@ function audience(groups) {
   return GROUPS.filter((group) => groups.includes(group)).map((group) => ROLE_NAMES[group]).join(", ");
 }
 
+const KIND_NAMES = { access: "Access request", ticket: "Ticket", incident: "Incident" };
+const DATE_TIME = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+let requestFilter = "all";
+
+function requestTone(item) {
+  if (/^(Denied|Expired|Revoked)/.test(item.status)) return "bad";
+  if (item.status === "Active" || item.status.startsWith("Approved")) return "good";
+  if (item.status.startsWith("Waiting")) return "warn";
+  return "";
+}
+
+function requestRow(item) {
+  const label = item.kind === "incident" ? "Latest update: " : item.kind === "access" ? "Your reason: " : "";
+  const when = [item.kind === "ticket" ? item.id : null, item.updated_at ? `updated ${minutesAgo(item.updated_at)}` : null,
+    item.expires_at ? `until ${DATE_TIME.format(new Date(item.expires_at))}` : null].filter(Boolean).join(" · ");
+  return el("li", { class: `request${item.open ? "" : " closed"}` },
+    el("div", {}, el("div", { class: "kind" }, KIND_NAMES[item.kind] || item.kind), el("div", { class: "title" }, item.title)),
+    el("span", { class: `chip state ${requestTone(item)}` }, item.status),
+    item.detail ? el("div", { class: "detail" }, el("span", {}, label), item.detail) : "",
+    when ? el("div", { class: "when" }, when) : "");
+}
+
+async function loadRequests() {
+  const box = $("requests");
+  try {
+    const items = await api("/me/requests");
+    const open = items.filter((item) => item.open).length;
+    $("nav-requests").textContent = open ? String(open) : "";
+    const shown = requestFilter === "open" ? items.filter((item) => item.open) : items;
+    $("requests-error").textContent = "";
+    if (!shown.length) {
+      box.replaceChildren(el("div", { class: "empty" }, items.length ? "Nothing open right now." : "Nothing yet. Tickets, access requests and incidents you raise in the assistant appear here."));
+      return;
+    }
+    box.replaceChildren(el("ul", { class: "requests" }, ...shown.map(requestRow)));
+  } catch (error) {
+    $("requests-error").textContent = error.message;
+  }
+}
+
+for (const button of document.querySelectorAll(".show-filter button")) {
+  button.addEventListener("click", () => {
+    requestFilter = button.dataset.show;
+    for (const other of document.querySelectorAll(".show-filter button")) other.setAttribute("aria-pressed", String(other === button));
+    loadRequests();
+  });
+}
+
 async function loadInbox() {
   const { groups } = identity();
   const approver = groups.includes("managers") || groups.includes("security-leads");
@@ -1051,6 +1126,7 @@ $("who").addEventListener("change", () => {
   markClearance();
   loadDocs();
   loadInbox();
+  loadRequests();
   resumePending();
 });
 const BOUNDARY = {
@@ -1083,9 +1159,10 @@ startAuth().then(() => {
   markClearance();
   loadDocs();
   loadInbox();
+  loadRequests();
   resumePending();
   loadBoundary();
-  setInterval(() => { loadDocs(); loadInbox(); }, 5000);
+  setInterval(() => { loadDocs(); loadInbox(); loadRequests(); }, 5000);
   setInterval(loadBoundary, 30000);
 });
 </script>

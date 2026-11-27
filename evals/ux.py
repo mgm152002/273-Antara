@@ -203,6 +203,10 @@ def approval(journey: Journey, approve: bool) -> None:
     except AssertionError:
         journey.check(False, f"request was not held for approval: {bot.locator('.answer').inner_text()[:160]}")
         return
+    mine = journey.page_for(alice, "/#requests")
+    request = mine.locator(".request", has_text=keyword)
+    expect(request).to_contain_text("Waiting on a manager", timeout=20000)
+    journey.check("quarterly report" in request.inner_text(), f"my request hides my reason: {request.inner_text()}")
     carol = journey.open("carol", "/#approvals")
     item = carol.locator(".inbox-item", has_text=keyword).filter(has_text="alice")
     try:
@@ -216,8 +220,12 @@ def approval(journey: Journey, approve: bool) -> None:
     if approve:
         expect(bot.locator(".answer")).to_contain_text("granted", timeout=120000)
         journey.check("carol" in bot.locator(".answer").inner_text(), "approval does not say who approved it")
+        expect(request).to_contain_text("Active", timeout=30000)
+        shown = request.inner_text()
+        journey.check("until" in shown, f"active access does not say when it ends: {shown}")
     else:
         expect(bot.locator(".meta .chip", has_text="denied")).to_be_visible(timeout=120000)
+        expect(request).to_contain_text("Denied by carol", timeout=30000)
 
 
 def approve_roundtrip(journey: Journey) -> None:
