@@ -38,6 +38,7 @@ REBALANCE = (
     "otel-collector",
 )
 STATELESS_OWNER = "ReplicaSet"
+JOB_OWNER = "Job"
 OPERATOR_GROUP = "operators"
 MIN_OUTAGE_SECONDS, MAX_OUTAGE_SECONDS = 5, 300
 MAX_FLOOD_DOCS, MAX_FLOOD_QUESTIONS = 300, 100
@@ -106,7 +107,7 @@ async def snapshot(
     counts, incidents, events = await asyncio.gather(
         store.counts(), store.open_incidents(OPEN_INCIDENTS), store.events(RECENT_EVENTS)
     )
-    pods = [pod for pod in pods or [] if pod.get("phase") != "Succeeded"]
+    pods = [pod for pod in pods or [] if pod.get("phase") != "Succeeded" and pod.get("owner") != JOB_OWNER]
     recent = recent or []
     return {
         "summary": summarize(pods, queue_rows, recent, counts),

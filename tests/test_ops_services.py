@@ -490,6 +490,16 @@ async def test_finished_job_pods_are_left_out_of_the_pod_count_and_map() -> None
     assert [pod["name"] for pod in state["pods"]] == ["api-a"]
 
 
+async def test_a_running_maintenance_job_pod_is_left_out_of_the_pod_count_and_map() -> None:
+    pods = [
+        {"name": "api-a", "app": "api", "ready": True, "terminating": False, "phase": "Running", "owner": "ReplicaSet"},
+        {"name": "keeper", "app": "keeper", "ready": True, "terminating": False, "phase": "Running", "owner": "Job"},
+    ]
+    state = await services.snapshot(Queues(), Workflows(), Cluster(pods), Model(), Metrics(), Store())
+    assert (state["summary"]["pods_ready"], state["summary"]["pods_total"]) == (1, 1)
+    assert [pod["name"] for pod in state["pods"]] == ["api-a"]
+
+
 INCIDENT_ID = "6f1c2c1e-0a4b-4c55-9a43-6f3f1d0f8e21"
 
 
