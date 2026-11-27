@@ -2,11 +2,20 @@ import re
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
+from textwrap import shorten
 from typing import Any
 from urllib.parse import urlsplit
 
-from api.ports import ApprovalInbox, DocumentCatalog, IncidentFeed, ObjectStore, RequestLog, TraceStore
+from api.ports import (
+    ApprovalInbox,
+    DocumentCatalog,
+    IncidentFeed,
+    ObjectStore,
+    RequestLog,
+    TicketDesk,
+    TraceStore,
+)
 from common.models import AgentRunState, IngestRequest, UserContext
 
 APPROVER_GROUP = "managers"
@@ -16,6 +25,12 @@ DEFAULT_CONTENT_TYPE = "application/octet-stream"
 MAX_QUESTION_LENGTH = 2000
 MY_INCIDENTS = 5
 MY_REQUESTS = 20
+DESK_GROUP = "service-desk"
+DESK_QUEUE = 100
+DESK_VIEWS = {"open": (True, False), "mine": (True, True), "all": (False, False)}
+SLA = {"high": timedelta(hours=4), "medium": timedelta(hours=24), "low": timedelta(hours=72)}
+HANDOFF_PRIORITY = "medium"
+HANDOFF_TITLE_CHARS = 80
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 PUBLISHER_GROUPS = frozenset({"security-leads", "operators"})
 TRACE_ID = re.compile(r"[0-9a-f]{32}")
@@ -283,3 +298,70 @@ async def requests_for(user: UserContext, log: RequestLog, feed: IncidentFeed, n
     items.sort(key=lambda item: item["updated_at"] or "", reverse=True)
     items.sort(key=lambda item: not item["open"])
     return items
+
+
+def _require_desk(user: UserContext) -> None:
+    if DESK_GROUP not in user.groups:
+        raise ForbiddenError("Only the service desk can work tickets")
+
+
+def _desk_item(row: dict[str, Any], now: datetime) -> dict[str, Any]:
+    due = row["created_at"] + SLA.get(str(row["priority"]), SLA[HANDOFF_PRIORITY])
+    return {
+        **{key: value for key, value in row.items() if key not in {"created_at", "updated_at", "comments"}},
+        "reference": f"TKT-{str(row['ticket_id'])[:8]}",
+        "created_at": row["created_at"].isoformat(),
+        "updated_at": row["updated_at"].isoformat(),
+        "due_at": due.isoformat(),
+        "overdue": row["status"] != "RESOLVED" and due < now,
+    }
+
+
+async def desk_queue(user: UserContext, desk: TicketDesk, show: str, now: datetime) -> list[dict[str, Any]]:
+    _require_desk(user)
+    if show not in DESK_VIEWS:
+        raise InvalidQuestionError(f"Show one of {', '.join(DESK_VIEWS)}")
+    open_only, mine = DESK_VIEWS[show]
+    rows = await desk.tickets(open_only, user.user_id if mine else None, DESK_QUEUE)
+    return [_desk_item(row, now) for row in rows]
+
+
+async def _open_ticket(desk: TicketDesk, ticket_id: str) -> dict[str, Any]:
+    ticket = await desk.ticket(ticket_id)
+    if ticket is None:
+        raise NotFoundError("Ticket not found")
+    return ticket
+
+
+async def desk_ticket(user: UserContext, desk: TicketDesk, ticket_id: str, now: datetime) -> dict[str, Any]:
+    _require_desk(user)
+    ticket = await _open_ticket(desk, ticket_id)
+    comments = [{**comment, "created_at": comment["created_at"].isoformat()} for comment in ticket["comments"]]
+    return {**_desk_item(ticket, now), "comments": comments}
+
+
+async def assign_ticket(user: UserContext, desk: TicketDesk, ticket_id: str) -> None:
+    _require_desk(user)
+    if (await _open_ticket(desk, ticket_id))["status"] == "RESOLVED":
+        raise ConflictError("This ticket is already resolved")
+    await desk.assign(ticket_id, user.user_id)
+
+
+async def reply_to_ticket(user: UserContext, desk: TicketDesk, ticket_id: str, text: str, resolve: bool) -> None:
+    _require_desk(user)
+    reply = clean_question(text)
+    if (await _open_ticket(desk, ticket_id))["status"] == "RESOLVED":
+        raise ConflictError("This ticket is already resolved")
+    await desk.comment(ticket_id, user.user_id, reply, "RESOLVED" if resolve else None)
+
+
+async def hand_off(
+    user: UserContext, run_id: str, state: AgentRunState, question: str, desk: TicketDesk
+) -> dict[str, str]:
+    if not may_read_run(user, state):
+        raise NotFoundError("Run not found")
+    asked = clean_question(question)
+    title = f"Help with: {shorten(asked, HANDOFF_TITLE_CHARS, placeholder='…')}"
+    description = f"{user.user_id} asked: {asked}\n\nThe assistant answered: {state.answer or '(no answer)'}"
+    ticket_id = await desk.handoff(run_id, user.user_id, title, description, HANDOFF_PRIORITY)
+    return {"ticket_id": ticket_id, "reference": f"TKT-{ticket_id[:8]}"}
