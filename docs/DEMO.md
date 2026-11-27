@@ -12,6 +12,7 @@ The user picker uses ITSM role names. The access groups behind them are unchange
 | bob | Contractor | contractors | Ask; sees only documents shared with contractors and cannot request access |
 | dave | Security lead | security-leads | Restricted security runbooks, approve escalated requests, publish documents |
 | carol | Manager | managers | Approve access requests |
+| sam | Service desk | service-desk, employees | Service desk queue: take, reply to and resolve tickets, including answers handed over with Get a person |
 | erin | SRE | operators, employees | Operations console (incidents, chaos experiments, egress proof), security runbooks (secrets, vault, open vulnerabilities), publish documents |
 
 ## Pre-flight (30 minutes before)
