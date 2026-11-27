@@ -362,6 +362,29 @@ def service_desk(journey: Journey) -> None:
     journey.check(not alice.locator(".side-nav a[data-page='desk']").is_visible(), "alice sees the desk link")
 
 
+def get_a_person(journey: Journey) -> None:
+    alice = journey.open("alice")
+    result = ask_sample(alice, "Recovery objectives")
+    bot = alice.locator(".msg.bot").last
+    journey.check(bool(result["answer"]), "no answer to hand off")
+    bot.get_by_role("button", name="Get a person").click()
+    note = bot.locator(".handoff")
+    expect(note).to_contain_text("TKT-", timeout=15000)
+    reference = re.search(r"TKT-[0-9a-f]{8}", note.inner_text()).group(0)
+    journey.check("My requests" in note.inner_text(), f"no pointer to where replies appear: {note.inner_text()}")
+    sam = journey.open("sam", "/#desk")
+    row = sam.locator(".desk-row", has_text=reference)
+    expect(row).to_contain_text("Help with:", timeout=20000)
+    row.click()
+    expect(sam.locator("#desk-detail")).to_contain_text("The assistant answered", timeout=10000)
+    mine = journey.page_for(alice, "/#requests")
+    expect(mine.locator(".request", has_text=reference)).to_contain_text("Waiting on the service desk", timeout=20000)
+    ticket = ask(alice, "Please create a ticket: the docking station on desk 9A does not detect my monitors")
+    journey.check("ticket" in ticket["answer"].lower(), f"no ticket confirmation: {ticket['answer'][:120]}")
+    actions = alice.locator(".msg.bot").last.get_by_role("button", name="Get a person").count()
+    journey.check(actions == 0, "an action reply offers to get a person")
+
+
 def boundary_badge(journey: Journey) -> None:
     page = journey.open("alice")
     badge = page.locator(".side .seal-state")
@@ -447,6 +470,7 @@ JOURNEYS: dict[str, Callable[[Journey], None]] = {
     "mobile": mobile,
     "boundary-badge": boundary_badge,
     "service-desk": service_desk,
+    "get-a-person": get_a_person,
     "theme-modes": theme_modes,
     "browse-panel": browse_panel,
     "ops-console": ops_console,
