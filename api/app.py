@@ -4,6 +4,7 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 
@@ -21,6 +22,8 @@ from api import services
 from api.admission import BacklogGate, InflightLimit, LoadGate, Overloaded
 from api.auth import SESSION_COOKIE, current_user, issue_session, login, tool_access
 from api.metrics import PrometheusAdmissionMetrics
+from api.ops import services as ops_services
+from api.ops.adapters import PostgresOpsStore
 from api.ops.router import router as ops_router
 from api.postgres import PostgresApprovalInbox, PostgresDocumentCatalog, PostgresIncidentDesk
 from api.runs import RunNotFoundError, RunUnavailableError, read_run_state
@@ -319,6 +322,15 @@ async def trace_summary(trace_id: str, user: UserContext = Depends(current_user)
         return await services.trace_summary(trace_id, SignozTraces(signoz))
     except services.NotFoundError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
+
+
+async def boundary_log() -> PostgresOpsStore:
+    return PostgresOpsStore(await pool())
+
+
+@app.get("/boundary", dependencies=[Depends(current_user)])
+async def boundary(log: PostgresOpsStore = Depends(boundary_log)) -> dict[str, object]:
+    return await ops_services.boundary_status(log, datetime.now(UTC))
 
 
 @app.get("/incidents/mine")

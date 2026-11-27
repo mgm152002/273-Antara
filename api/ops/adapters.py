@@ -289,6 +289,19 @@ class PostgresOpsStore:
             ).fetchall()
         return [{"kind": r[0], "actor": r[1], "detail": r[2], "at": r[3].isoformat()} for r in rows]
 
+    async def latest_boundary_check(self) -> dict[str, Any] | None:
+        async with self._pool.connection() as conn:
+            row = await (
+                await conn.execute(
+                    "SELECT detail, created_at FROM ops_events "
+                    "WHERE kind = 'ops.egress-check' AND NOT detail ? 'target' "
+                    "ORDER BY created_at DESC LIMIT 1"
+                )
+            ).fetchone()
+        if row is None:
+            return None
+        return {"blocked": row[0]["blocked"], "total": row[0]["total"], "at": row[1]}
+
     async def record(self, kind: str, actor_id: str, detail: dict[str, Any]) -> None:
         async with self._pool.connection() as conn:
             await conn.execute(

@@ -677,3 +677,34 @@ async def test_a_blocked_address_is_never_fetched_and_the_standard_check_never_f
     opened = Probe({"203.0.113.7"})
     standard = await services.check_egress(opened, Store(), "erin", ORIGIN)
     assert standard["blocked"] == 0 and opened.fetched == [] and "proof" not in standard["results"][0]
+
+
+class BoundaryLog:
+    def __init__(self, check: dict[str, Any] | None) -> None:
+        self.check = check
+
+    async def latest_boundary_check(self) -> dict[str, Any] | None:
+        return self.check
+
+
+BOUNDARY_NOW = datetime(2026, 11, 27, 12, 0, tzinfo=UTC)
+
+
+async def test_the_boundary_is_sealed_only_when_every_outside_service_was_refused_recently() -> None:
+    checked = datetime(2026, 11, 27, 11, 58, tzinfo=UTC)
+    sealed = await services.boundary_status(BoundaryLog({"blocked": 4, "total": 4, "at": checked}), BOUNDARY_NOW)
+    assert sealed == {"state": "sealed", "checked_at": checked.isoformat(), "blocked": 4, "total": 4}
+    leaking = await services.boundary_status(BoundaryLog({"blocked": 3, "total": 4, "at": checked}), BOUNDARY_NOW)
+    assert leaking["state"] == "open"
+
+
+async def test_an_old_sealed_check_is_stale_but_an_old_leak_still_shows_as_open() -> None:
+    old = datetime(2026, 11, 27, 11, 0, tzinfo=UTC)
+    stale = await services.boundary_status(BoundaryLog({"blocked": 4, "total": 4, "at": old}), BOUNDARY_NOW)
+    assert stale["state"] == "stale"
+    leak = await services.boundary_status(BoundaryLog({"blocked": 0, "total": 4, "at": old}), BOUNDARY_NOW)
+    assert leak["state"] == "open"
+
+
+async def test_a_boundary_that_was_never_checked_says_so() -> None:
+    assert await services.boundary_status(BoundaryLog(None), BOUNDARY_NOW) == {"state": "unchecked", "checked_at": None}

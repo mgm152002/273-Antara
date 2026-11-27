@@ -225,3 +225,17 @@ async def test_the_self_hosted_fonts_are_served_and_nothing_else_from_that_folde
 async def test_pages_are_revalidated_so_a_deploy_never_leaves_stale_ones(client: httpx.AsyncClient, path: str) -> None:
     response = await client.get(path)
     assert response.status_code == 200 and response.headers["cache-control"] == "no-cache"
+
+
+class Boundary:
+    async def latest_boundary_check(self) -> dict[str, object] | None:
+        from datetime import UTC, datetime
+
+        return {"blocked": 4, "total": 4, "at": datetime.now(UTC), "reachable": ["leak.example"]}
+
+
+async def test_anyone_signed_in_can_see_whether_the_boundary_is_sealed(client: httpx.AsyncClient) -> None:
+    api_app.app.dependency_overrides[api_app.boundary_log] = lambda: Boundary()
+    assert (await client.get("/boundary")).status_code == 401
+    body = (await client.get("/boundary", headers=BOB)).json()
+    assert body["state"] == "sealed" and body["total"] == 4 and "reachable" not in body

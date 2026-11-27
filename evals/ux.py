@@ -295,6 +295,21 @@ def approval_scope(journey: Journey) -> None:
     journey.check("Jira admin console" in item.inner_text(), f"approver sees a different scope: {item.inner_text()}")
 
 
+def boundary_badge(journey: Journey) -> None:
+    page = journey.open("alice")
+    badge = page.locator(".side .seal-state")
+    expect(badge).to_have_attribute("data-state", re.compile(r"^(sealed|open|stale|unchecked|unavailable)$"))
+    state = page.evaluate(
+        "() => fetch('/boundary', {headers: {'X-User-Id': 'alice', 'X-User-Groups': 'employees'}})"
+        ".then((response) => response.json())"
+    )["state"]
+    shown = badge.get_attribute("data-state")
+    journey.check(shown == state, f"badge says {shown} but the boundary is {state}")
+    words = {"sealed": "Sealed", "open": "Open", "stale": "not checked recently", "unchecked": "not checked yet"}
+    journey.check(words[state] in badge.inner_text(), f"{state} badge reads {badge.inner_text()!r}")
+    journey.check(state == "sealed" or "nothing leaves" not in badge.inner_text().lower(), "claims sealed")
+
+
 def theme_modes(journey: Journey) -> None:
     page = journey.open("alice")
     background = "() => getComputedStyle(document.body).backgroundColor"
@@ -363,6 +378,7 @@ JOURNEYS: dict[str, Callable[[Journey], None]] = {
     "reload-restores": reload_restores,
     "switch-clears": switch_clears,
     "mobile": mobile,
+    "boundary-badge": boundary_badge,
     "theme-modes": theme_modes,
     "browse-panel": browse_panel,
     "ops-console": ops_console,
