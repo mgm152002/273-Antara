@@ -25,7 +25,7 @@ from api.metrics import PrometheusAdmissionMetrics
 from api.ops import services as ops_services
 from api.ops.adapters import PostgresOpsStore
 from api.ops.router import router as ops_router
-from api.postgres import PostgresApprovalInbox, PostgresDocumentCatalog, PostgresIncidentDesk
+from api.postgres import PostgresApprovalInbox, PostgresDocumentCatalog, PostgresIncidentDesk, PostgresRequestLog
 from api.runs import RunNotFoundError, RunUnavailableError, read_run_state
 from api.signoz import SignozClient, SignozTraces
 from common import storage
@@ -331,6 +331,23 @@ async def boundary_log() -> PostgresOpsStore:
 @app.get("/boundary", dependencies=[Depends(current_user)])
 async def boundary(log: PostgresOpsStore = Depends(boundary_log)) -> dict[str, object]:
     return await ops_services.boundary_status(log, datetime.now(UTC))
+
+
+async def request_log() -> PostgresRequestLog:
+    return PostgresRequestLog(await pool())
+
+
+async def incident_feed() -> PostgresIncidentDesk:
+    return PostgresIncidentDesk(await pool())
+
+
+@app.get("/me/requests")
+async def my_requests(
+    user: UserContext = Depends(current_user),
+    log: PostgresRequestLog = Depends(request_log),
+    feed: PostgresIncidentDesk = Depends(incident_feed),
+) -> list[dict[str, object]]:
+    return await services.requests_for(user, log, feed, datetime.now(UTC))
 
 
 @app.get("/incidents/mine")

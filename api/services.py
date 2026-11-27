@@ -1,10 +1,11 @@
 import re
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 from urllib.parse import urlsplit
 
-from api.ports import ApprovalInbox, DocumentCatalog, IncidentFeed, ObjectStore, TraceStore
+from api.ports import ApprovalInbox, DocumentCatalog, IncidentFeed, ObjectStore, RequestLog, TraceStore
 from common.models import AgentRunState, IngestRequest, UserContext
 
 APPROVER_GROUP = "managers"
@@ -13,6 +14,7 @@ DEFAULT_TITLE = "document"
 DEFAULT_CONTENT_TYPE = "application/octet-stream"
 MAX_QUESTION_LENGTH = 2000
 MY_INCIDENTS = 5
+MY_REQUESTS = 20
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 PUBLISHER_GROUPS = frozenset({"security-leads", "operators"})
 TRACE_ID = re.compile(r"[0-9a-f]{32}")
@@ -200,3 +202,77 @@ async def decide(approval_id: str, user: UserContext, approved: bool, inbox: App
 
 async def incidents_for(user: UserContext, feed: IncidentFeed) -> list[dict[str, Any]]:
     return await feed.reported_by(user.user_id, MY_INCIDENTS)
+
+
+def _access_status(row: dict[str, Any], now: datetime) -> tuple[str, bool]:
+    status, by = row["status"], row.get("decided_by")
+    if status == "PENDING":
+        return ("Waiting on a security lead" if row["escalated"] else "Waiting on a manager"), True
+    if status == "APPROVED":
+        return f"Approved by {by}", True
+    if status == "DENIED":
+        return f"Denied by {by}", False
+    if status == "EXPIRED":
+        return "Expired: nobody decided in time", False
+    if row.get("revoked_at"):
+        return "Revoked", False
+    if row.get("expires_at") and row["expires_at"] <= now:
+        return "Ended", False
+    return "Active", True
+
+
+def _access_item(row: dict[str, Any], now: datetime) -> dict[str, Any]:
+    status, still_open = _access_status(row, now)
+    expires = row.get("expires_at")
+    return {
+        "kind": "access",
+        "id": row["approval_id"],
+        "title": f"{row['role'].capitalize()} access to {row['system']}",
+        "status": status,
+        "open": still_open,
+        "detail": row.get("reason") or None,
+        "updated_at": (row.get("decided_at") or row["created_at"]).isoformat(),
+        "expires_at": expires.isoformat() if expires and status == "Active" else None,
+    }
+
+
+def _ticket_item(row: dict[str, Any]) -> dict[str, Any]:
+    still_open = row["status"] not in {"RESOLVED", "CLOSED"}
+    return {
+        "kind": "ticket",
+        "id": f"TKT-{row['ticket_id'][:8]}",
+        "title": row["title"],
+        "status": row["status"].capitalize(),
+        "open": still_open,
+        "detail": None,
+        "updated_at": row["created_at"].isoformat(),
+        "expires_at": None,
+    }
+
+
+def _incident_item(row: dict[str, Any]) -> dict[str, Any]:
+    latest = row.get("latest") or {}
+    return {
+        "kind": "incident",
+        "id": row["incident_id"],
+        "title": row["title"],
+        "status": row["status"].capitalize(),
+        "open": row["status"] == "OPEN",
+        "detail": latest.get("text"),
+        "updated_at": latest.get("at") or row.get("reported_at"),
+        "expires_at": None,
+    }
+
+
+async def requests_for(user: UserContext, log: RequestLog, feed: IncidentFeed, now: datetime) -> list[dict[str, Any]]:
+    tickets = await log.tickets_of(user.user_id, MY_REQUESTS)
+    access = await log.access_of(user.user_id, MY_REQUESTS)
+    incidents = await feed.reported_by(user.user_id, MY_REQUESTS)
+    items = (
+        [_ticket_item(row) for row in tickets]
+        + [_access_item(row, now) for row in access]
+        + [_incident_item(row) for row in incidents]
+    )
+    items.sort(key=lambda item: item["updated_at"] or "", reverse=True)
+    items.sort(key=lambda item: not item["open"])
+    return items

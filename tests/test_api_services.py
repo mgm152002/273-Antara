@@ -1,3 +1,5 @@
+from datetime import UTC, datetime, timedelta
+
 import pytest
 
 from api import services
@@ -185,10 +187,128 @@ class IncidentFeed:
 
     async def reported_by(self, reporter_id: str, limit: int) -> list[dict[str, object]]:
         self.asked.append((reporter_id, limit))
-        return [{"incident_id": "i-1", "title": "VPN is down", "status": "OPEN", "latest": None}]
+        return [
+            {
+                "incident_id": "i-1",
+                "title": "VPN is down",
+                "status": "OPEN",
+                "latest": None,
+                "reported_at": "2026-11-27T11:59:00+00:00",
+            }
+        ]
 
 
 async def test_a_user_sees_only_the_incidents_they_reported() -> None:
     feed = IncidentFeed()
     incidents = await services.incidents_for(ALICE, feed)
     assert feed.asked == [("alice", services.MY_INCIDENTS)] and incidents[0]["title"] == "VPN is down"
+
+
+class RequestLog:
+    def __init__(self, tickets: list[dict[str, object]], access: list[dict[str, object]]) -> None:
+        self.tickets = tickets
+        self.access = access
+        self.asked: list[tuple[str, str, int]] = []
+
+    async def tickets_of(self, requester_id: str, limit: int) -> list[dict[str, object]]:
+        self.asked.append(("tickets", requester_id, limit))
+        return self.tickets
+
+    async def access_of(self, requester_id: str, limit: int) -> list[dict[str, object]]:
+        self.asked.append(("access", requester_id, limit))
+        return self.access
+
+
+NOW = datetime(2026, 11, 27, 12, 0, tzinfo=UTC)
+
+
+def access(status: str, **extra: object) -> dict[str, object]:
+    return {
+        "approval_id": f"a-{status}",
+        "system": "production database",
+        "role": "read",
+        "reason": "Q4 reconciliation",
+        "status": status,
+        "escalated": False,
+        "decided_by": None,
+        "created_at": NOW - timedelta(hours=2),
+        "decided_at": None,
+        "expires_at": None,
+        "revoked_at": None,
+        **extra,
+    }
+
+
+async def test_my_requests_describe_each_access_request_by_where_it_stands() -> None:
+    later, earlier = NOW + timedelta(days=6), NOW - timedelta(minutes=5)
+    log = RequestLog(
+        [],
+        [
+            access("PENDING"),
+            access("PENDING", approval_id="a-esc", escalated=True),
+            access("APPROVED", approval_id="a-ok", decided_by="carol"),
+            access("GRANTED", approval_id="a-live", decided_by="carol", decided_at=earlier, expires_at=later),
+            access("GRANTED", approval_id="a-over", decided_at=earlier, expires_at=earlier),
+            access("GRANTED", approval_id="a-revoked", decided_at=earlier, expires_at=later, revoked_at=earlier),
+            access("DENIED", approval_id="a-no", decided_by="carol", decided_at=earlier),
+            access("EXPIRED", approval_id="a-late", decided_at=earlier),
+        ],
+    )
+    items = {item["id"]: item for item in await services.requests_for(ALICE, log, IncidentFeed(), NOW)}
+    assert items["a-PENDING"]["status"] == "Waiting on a manager" and items["a-PENDING"]["open"]
+    assert items["a-esc"]["status"] == "Waiting on a security lead"
+    assert items["a-ok"]["status"] == "Approved by carol" and items["a-ok"]["open"]
+    live = items["a-live"]
+    assert (live["status"], live["open"], live["expires_at"]) == ("Active", True, later.isoformat())
+    assert live["title"] == "Read access to production database" and live["detail"] == "Q4 reconciliation"
+    assert (items["a-over"]["status"], items["a-over"]["open"]) == ("Ended", False)
+    assert (items["a-revoked"]["status"], items["a-revoked"]["open"]) == ("Revoked", False)
+    assert (items["a-no"]["status"], items["a-no"]["open"]) == ("Denied by carol", False)
+    assert (items["a-late"]["status"], items["a-late"]["open"]) == ("Expired: nobody decided in time", False)
+    assert items["a-no"]["updated_at"] == earlier.isoformat()
+    assert items["a-PENDING"]["updated_at"] == (NOW - timedelta(hours=2)).isoformat()
+
+
+async def test_my_requests_include_tickets_and_incidents_open_ones_first_newest_first() -> None:
+    log = RequestLog(
+        [
+            {"ticket_id": "1a2b3c4d-0000", "title": "Dock", "status": "OPEN", "created_at": NOW - timedelta(days=1)},
+            {"ticket_id": "9f8e7d6c-0000", "title": "Mouse", "status": "RESOLVED", "created_at": NOW},
+        ],
+        [access("DENIED", decided_at=NOW - timedelta(minutes=1))],
+    )
+    items = await services.requests_for(ALICE, log, IncidentFeed(), NOW)
+    assert [(item["kind"], item["open"]) for item in items] == [
+        ("incident", True),
+        ("ticket", True),
+        ("ticket", False),
+        ("access", False),
+    ]
+    ticket = items[1]
+    assert (ticket["id"], ticket["title"], ticket["status"]) == ("TKT-1a2b3c4d", "Dock", "Open")
+    assert items[2]["status"] == "Resolved"
+    assert items[0]["status"] == "Open" and items[0]["title"] == "VPN is down"
+    assert log.asked == [("tickets", "alice", services.MY_REQUESTS), ("access", "alice", services.MY_REQUESTS)]
+
+
+async def test_an_incident_shows_the_latest_update_to_its_reporters() -> None:
+    class Updated:
+        async def reported_by(self, reporter_id: str, limit: int) -> list[dict[str, object]]:
+            update = {"kind": "resolved", "text": "VPN gateway restarted", "at": "2026-11-27T11:30:00+00:00"}
+            return [
+                {"incident_id": "i-2", "title": "VPN down", "status": "RESOLVED", "latest": update},
+                {
+                    "incident_id": "i-3",
+                    "title": "Mail down",
+                    "status": "OPEN",
+                    "latest": None,
+                    "reported_at": "2026-11-27T11:00:00+00:00",
+                },
+            ]
+
+    items = await services.requests_for(ALICE, RequestLog([], []), Updated(), NOW)
+    resolved = next(item for item in items if item["id"] == "i-2")
+    assert (resolved["status"], resolved["open"], resolved["detail"]) == ("Resolved", False, "VPN gateway restarted")
+    assert resolved["updated_at"] == "2026-11-27T11:30:00+00:00"
+    waiting = next(item for item in items if item["id"] == "i-3")
+    assert (waiting["detail"], waiting["updated_at"]) == (None, "2026-11-27T11:00:00+00:00")

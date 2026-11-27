@@ -239,3 +239,26 @@ async def test_anyone_signed_in_can_see_whether_the_boundary_is_sealed(client: h
     assert (await client.get("/boundary")).status_code == 401
     body = (await client.get("/boundary", headers=BOB)).json()
     assert body["state"] == "sealed" and body["total"] == 4 and "reachable" not in body
+
+
+class Requests:
+    async def tickets_of(self, requester_id: str, limit: int) -> list[dict[str, object]]:
+        from datetime import UTC, datetime
+
+        return [
+            {"ticket_id": f"{requester_id}-ticket", "title": "Dock", "status": "OPEN", "created_at": datetime.now(UTC)}
+        ]
+
+    async def access_of(self, requester_id: str, limit: int) -> list[dict[str, object]]:
+        return []
+
+    async def reported_by(self, reporter_id: str, limit: int) -> list[dict[str, object]]:
+        return []
+
+
+async def test_people_see_only_their_own_requests(client: httpx.AsyncClient) -> None:
+    api_app.app.dependency_overrides[api_app.request_log] = lambda: Requests()
+    api_app.app.dependency_overrides[api_app.incident_feed] = lambda: Requests()
+    assert (await client.get("/me/requests")).status_code == 401
+    mine = (await client.get("/me/requests", headers=BOB)).json()
+    assert [item["id"] for item in mine] == ["TKT-bob-tick"] and mine[0]["kind"] == "ticket"
