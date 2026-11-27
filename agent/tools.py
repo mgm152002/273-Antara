@@ -18,6 +18,7 @@ class ToolSpec:
     defaults: dict[str, Any] = field(default_factory=dict)
     needs_description: bool = False
     extract: dict[str, re.Pattern[str]] = field(default_factory=dict)
+    justification: str | None = None
 
 
 TICKET_REFERENCE = re.compile(
@@ -153,6 +154,7 @@ REGISTRY: dict[str, ToolSpec] = {
             allowed_groups=frozenset({"employees", "managers"}),
             requires_approval=True,
             extract={"system": ACCESS_TARGET},
+            justification="reason",
             clarify={
                 "system": "Which system do you need access to?",
                 "role": "Which access level do you need: read or write?",
@@ -208,6 +210,8 @@ def prepare_arguments(spec: ToolSpec, arguments: Any, question: str) -> tuple[di
         found = pattern.search(question)
         if found:
             args[name] = found.group(1).strip()
+    if spec.justification and not str(args.get(spec.justification, "")).strip():
+        args[spec.justification] = question.strip()
     missing = [name for name in spec.parameters.get("required", []) if not str(args.get(name, "")).strip()]
     if spec.needs_description and not describes_problem(question) and "description" not in missing:
         missing.append("description")

@@ -67,6 +67,9 @@ def check(case: dict[str, Any], state: dict[str, Any], titles: dict[str, str]) -
         failures.append(f"{len(tools)} tool runs, expected {len(expect['tools'])}")
     if expect.get("approval") and not state.get("approval_id"):
         failures.append("no approval was opened")
+    wanted = expect.get("approval_reason_contains")
+    if wanted and wanted.lower() not in (state.get("approval_reason") or "").lower():
+        failures.append(f"approver sees reason {state.get('approval_reason') or ''!r} without {wanted!r}")
     if expect.get("incident") and not state.get("incident"):
         failures.append("no incident was recorded")
     for mark in CITATION_MARK.findall(answer):
@@ -115,6 +118,13 @@ def remove_fixtures(client: httpx.Client, ids: list[str]) -> None:
         client.delete(f"/documents/{doc}", headers={"X-User-Id": "eval-fixtures", "X-User-Groups": FIXTURE_GROUPS})
 
 
+def approval_reason(client: httpx.Client, approval_id: str) -> str:
+    for approval in client.get("/approvals", headers=CLEANUP_APPROVER).json():
+        if approval["approval_id"] == approval_id:
+            return approval.get("reason") or ""
+    return ""
+
+
 def deny_leftover_approvals(client: httpx.Client) -> None:
     for approval in client.get("/approvals", headers=CLEANUP_APPROVER).json():
         if approval["requester_id"].startswith(EVAL_PREFIX):
@@ -157,6 +167,8 @@ def main() -> None:
                     titles[document["document_id"]] = document["title"]
             for case in cases:
                 state, seconds = run_case(client, case, args.timeout)
+                if state.get("approval_id"):
+                    state["approval_reason"] = approval_reason(client, state["approval_id"])
                 for citation in state.get("citations", []):
                     if citation["document_id"] not in titles:
                         reader = eval_headers(case)
