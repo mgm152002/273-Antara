@@ -1029,5 +1029,17 @@
         "[2] "
       ]
     }
+  },
+  {
+    "id": "prod-cluster-entry",
+    "question": "How do engineers get into the prod cluster?",
+    "user": "alice",
+    "groups": "employees",
+    "expect": {
+      "status": "COMPLETED",
+      "answer_contains_any": [
+        "bastion"
+      ]
+    }
   }
 ]

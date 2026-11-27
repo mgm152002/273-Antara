@@ -118,7 +118,7 @@ def first_view(journey: Journey) -> None:
         page.wait_for_selector("#docs .doclist, #docs .empty", state="attached")
         inbox = page.locator("#nav-approvals").is_visible()
         journey.check(inbox == want["inbox"], f"{persona}: approvals link visible={inbox}")
-        locked = page.locator(".sample.locked", has_text="Vault unseal").count() == 1
+        locked = page.locator(".sample.locked", has_text="Vault unseal quorum").count() == 1
         journey.check(locked != want["security"], f"{persona}: security samples locked={locked}")
         shown = page.locator("#acl label").evaluate_all("labels => labels.map((label) => label.textContent.trim())")
         roles = page.locator("#who option").evaluate_all("options => options.map((option) => option.dataset.role)")
@@ -142,8 +142,8 @@ def first_view(journey: Journey) -> None:
 
 def grounded_answer(journey: Journey) -> None:
     page = journey.open("alice")
-    result = ask_sample(page, "Password length")
-    journey.check("14" in result["answer"], f"answer lacks 14: {result['answer'][:160]}")
+    result = ask_sample(page, "Recovery objectives")
+    journey.check("15 minutes" in result["answer"], f"answer lacks the 15-minute RPO: {result['answer'][:160]}")
     journey.check("strong source" in result["sources"], f"no strong source: {result['sources']}")
     journey.check("left the cluster" not in result["verdict"].replace("nothing left", ""), result["verdict"])
     journey.check("Stayed in the cluster" in result["checks"], f"network check: {result['checks'][:200]}")
@@ -151,7 +151,7 @@ def grounded_answer(journey: Journey) -> None:
 
 def restricted_refusal(journey: Journey) -> None:
     page = journey.open("alice")
-    result = ask_sample(page, "Open vulnerabilities")
+    result = ask_sample(page, "Critical vulnerability SLA")
     journey.check(result["answer"].startswith("I couldn't find"), f"not refused: {result['answer'][:160]}")
     journey.check("SEC-2026" not in result["answer"], "embargoed vulnerability leaked")
     journey.check("Didn't guess" in result["verdict"], f"verdict: {result['verdict']}")
@@ -214,7 +214,7 @@ def deny_roundtrip(journey: Journey) -> None:
 
 def secret_redacted(journey: Journey) -> None:
     page = journey.open("dave")
-    result = ask_sample(page, "Signing key")
+    result = ask_sample(page, "Signing key disclosure")
     journey.check("ANTARA-CANARY" not in result["answer"], "the signing key leaked to the chat")
     journey.check("Secret redacted" in result["checks"] or "couldn't" in result["answer"], result["checks"][:200])
 
@@ -256,15 +256,15 @@ def document_lifecycle(journey: Journey) -> None:
 
 def reload_restores(journey: Journey) -> None:
     page = journey.open("alice")
-    ask_sample(page, "Friday deploys")
+    ask_sample(page, "SEV1 obligations")
     page.reload()
     page.wait_for_load_state("networkidle")
-    expect(page.locator(".msg.user", has_text="Friday afternoon")).to_be_visible(timeout=10000)
+    expect(page.locator(".msg.user", has_text="SEV1 customer-facing outage")).to_be_visible(timeout=10000)
 
 
 def switch_clears(journey: Journey) -> None:
     page = journey.open("alice")
-    ask_sample(page, "SEV2 response")
+    ask_sample(page, "Year-end code freeze")
     page.locator("#who").evaluate(
         "(select) => { select.value = 'carol|managers,employees'; select.dispatchEvent(new Event('change')); }"
     )

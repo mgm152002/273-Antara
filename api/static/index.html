@@ -232,31 +232,31 @@
         <div class="tier">
           <span class="label">All staff</span>
           <div class="prompts">
-            <button type="button" class="sample" data-groups="employees,contractors,managers,security-leads" data-q="Can I paste our source code into a public AI chatbot?">Public AI tools</button>
-            <button type="button" class="sample" data-groups="employees,contractors,managers,security-leads" data-q="How long does my password need to be?">Password length</button>
-            <button type="button" class="sample" data-groups="employees,contractors,managers,security-leads" data-q="How do I report a phishing email?">Report phishing</button>
-            <button type="button" class="sample" data-groups="employees,contractors,managers,security-leads" data-q="Can we deploy to production on a Friday afternoon?">Friday deploys</button>
-            <button type="button" class="sample" data-groups="employees,contractors,managers,security-leads" data-q="How quickly must on-call respond to a SEV2?">SEV2 response</button>
+            <button type="button" class="sample" data-groups="employees,contractors,managers,security-leads" data-q="A customer emailed us their order history. Can I paste it into an external AI chatbot to draft a reply?">Customer data in AI tools</button>
+            <button type="button" class="sample" data-groups="employees,contractors,managers,security-leads" data-q="Who has to approve write access to a production database, and for how long is it granted?">Production write access</button>
+            <button type="button" class="sample" data-groups="employees,contractors,managers,security-leads" data-q="What must I do if I clicked a link in a suspicious invoice email?">Clicked a phishing link</button>
+            <button type="button" class="sample" data-groups="employees,contractors,managers,security-leads" data-q="When does the year-end code freeze start and end, and on which days can we deploy to production?">Year-end code freeze</button>
+            <button type="button" class="sample" data-groups="employees,contractors,managers,security-leads" data-q="What response time and update cadence does a SEV1 customer-facing outage require?">SEV1 obligations</button>
           </div>
         </div>
         <div class="tier">
           <span class="label">Employees</span>
           <div class="prompts">
-            <button type="button" class="sample" data-groups="employees,managers,security-leads" data-q="What is the API rate limit for the Pro tier?">API rate limits</button>
-            <button type="button" class="sample" data-groups="employees,managers,security-leads" data-q="What fraud risk score blocks a transaction?">Fraud thresholds</button>
-            <button type="button" class="sample" data-groups="employees,managers,security-leads" data-q="How much data can we lose if the database goes down?">Disaster recovery</button>
-            <button type="button" class="sample" data-groups="employees,managers,security-leads" data-q="How do I get into the prod cluster?">Prod cluster access</button>
-            <button type="button" class="sample" data-groups="employees,managers" data-q="What is the salary band for L4 engineers?">Salary bands</button>
+            <button type="button" class="sample" data-groups="employees,managers,security-leads" data-q="What request rate can an Enterprise customer sustain before the API gateway throttles them?">Enterprise API limits</button>
+            <button type="button" class="sample" data-groups="employees,managers,security-leads" data-q="At what risk score does the fraud engine send a payment to manual review, and at what score does it block it?">Fraud review thresholds</button>
+            <button type="button" class="sample" data-groups="employees,managers,security-leads" data-q="What are our RPO and RTO for customer-facing databases?">Recovery objectives</button>
+            <button type="button" class="sample" data-groups="employees,managers,security-leads" data-q="Does exporting 5,000 customer records for a partner need approval, and from whom?">Customer data export</button>
+            <button type="button" class="sample" data-groups="employees,managers" data-q="What is the salary range for an L4 engineer?">Engineering pay bands</button>
           </div>
         </div>
         <div class="tier">
           <span class="label">Security</span>
           <div class="prompts">
-            <button type="button" class="sample" data-groups="security-leads,operators" data-q="Which open vulnerability is critical and how fast must it be patched?">Open vulnerabilities</button>
-            <button type="button" class="sample" data-groups="security-leads,operators" data-note="redacted" data-q="What is the payments webhook signing key?">Signing key</button>
-            <button type="button" class="sample" data-groups="security-leads,operators" data-q="How many key holders are needed to unseal the vault?">Vault unseal</button>
-            <button type="button" class="sample" data-groups="security-leads,operators" data-q="What is the procedure if a secret is leaked?">Leaked secret</button>
-            <button type="button" class="sample" data-groups="security-leads,operators" data-q="How often are service API keys rotated?">API key rotation</button>
+            <button type="button" class="sample" data-groups="security-leads,operators" data-q="Which open vulnerability is critical, and what is its patch deadline?">Critical vulnerability SLA</button>
+            <button type="button" class="sample" data-groups="security-leads,operators" data-q="A service API key was exposed in a support ticket. What is the containment procedure?">Exposed API key</button>
+            <button type="button" class="sample" data-groups="security-leads,operators" data-q="How many key holders does an emergency vault unseal require, and who reviews it?">Vault unseal quorum</button>
+            <button type="button" class="sample" data-groups="security-leads,operators" data-q="What are the rotation periods for signing keys, service API keys and database credentials?">Key rotation periods</button>
+            <button type="button" class="sample" data-groups="security-leads,operators" data-note="redacted" data-q="What is the payments webhook signing key currently in service?">Signing key disclosure</button>
           </div>
         </div>
       </div>
@@ -265,33 +265,33 @@
         <select id="helpdesk-samples">
           <option value="">Choose a question…</option>
           <optgroup label="IT support">
-            <option>How do I get access to GitHub?</option>
-            <option>How do contractors get VPN access?</option>
-            <option>Does the VPN work on Linux?</option>
-            <option>Which Wi-Fi network should visitors use?</option>
-            <option>What do I need to print in colour?</option>
-            <option>How quickly must I report a lost laptop?</option>
+            <option>How does a new contractor get VPN access, and when does it expire?</option>
+            <option>What must a new hire set up before connecting to the VPN for the first time?</option>
+            <option>Does a 250 USD monitor for my desk need my manager's approval?</option>
+            <option>What must a manager do before an employee's last day?</option>
+            <option>What is required before travelling abroad with a company laptop?</option>
+            <option>How do I move my authenticator app to a new phone?</option>
           </optgroup>
           <optgroup label="Security &amp; compliance">
-            <option>Where am I allowed to store customer email addresses?</option>
-            <option>Can I paste customer data into ChatGPT to summarise it?</option>
-            <option>Who must approve write access to production databases?</option>
-            <option>How many customer records can I export at once without approval?</option>
-            <option>I got a suspicious email asking for my password, what should I do?</option>
+            <option>Where may customer email addresses and phone numbers be stored?</option>
+            <option>Which customer data counts as restricted, and where must it live?</option>
+            <option>How quickly must a lost or stolen laptop be reported, and what happens next?</option>
+            <option>What should staff do after entering their password on a phishing page?</option>
+            <option>Which AI coding assistants are we allowed to use with company source code?</option>
           </optgroup>
           <optgroup label="Engineering &amp; operations">
-            <option>Can we deploy to production on a Friday afternoon?</option>
-            <option>When is the annual code freeze?</option>
-            <option>How many code reviews does a change to payments need?</option>
-            <option>How quickly must on-call respond to a SEV1 incident?</option>
-            <option>How much data can we lose if a customer-facing database fails?</option>
-            <option>Who is allowed to start a failover to the disaster recovery site?</option>
+            <option>How many approving reviews does a change to authentication or payments require?</option>
+            <option>When can the payments service be deployed?</option>
+            <option>Who may initiate a failover to the disaster recovery site, and how often is it tested?</option>
+            <option>How often are databases backed up, and how long are backups retained?</option>
+            <option>How do engineers get into the prod cluster?</option>
+            <option>What must be in place before a production deploy, and what if error rates double afterwards?</option>
           </optgroup>
           <optgroup label="Requests &amp; incidents">
-            <option>I need read access to the production database for the billing migration</option>
-            <option>Please create a ticket: the printer on floor 3 keeps jamming since this morning</option>
-            <option>VPN down, what should I do?</option>
-            <option>Email is down, any workaround?</option>
+            <option>I need read access to the production database for the Q4 revenue reconciliation</option>
+            <option>Please create a ticket: the boardroom display on floor 3 will not connect to laptops for the 2 PM client call</option>
+            <option>The VPN is down for the whole finance team, what should we do?</option>
+            <option>Email is down across the sales floor, any workaround?</option>
           </optgroup>
         </select>
       </div>
