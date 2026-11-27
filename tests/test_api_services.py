@@ -323,3 +323,139 @@ async def test_each_approval_says_how_long_the_access_would_last() -> None:
     items = await services.approvals_for(CAROL, Inbox(), leases)
     assert [item["lasts_seconds"] for item in items] == [2_592_000, 604_800]
     assert "lasts_seconds" not in (await services.approvals_for(CAROL, Inbox()))[0]
+
+
+SAM = UserContext("sam", ["service-desk", "employees"])
+
+
+class Desk:
+    def __init__(self, rows: list[dict[str, object]] | None = None) -> None:
+        self.rows = {str(row["ticket_id"]): {"comments": [], "description": "d", **row} for row in rows or []}
+        self.listed: list[tuple[bool, str | None, int]] = []
+        self.assigned: list[tuple[str, str]] = []
+        self.comments: list[tuple[str, str, str, str | None]] = []
+        self.handoffs: list[tuple[str, str, str, str, str]] = []
+
+    async def tickets(self, open_only: bool, assignee_id: str | None, limit: int) -> list[dict[str, object]]:
+        self.listed.append((open_only, assignee_id, limit))
+        return list(self.rows.values())
+
+    async def ticket(self, ticket_id: str) -> dict[str, object] | None:
+        return self.rows.get(ticket_id)
+
+    async def assign(self, ticket_id: str, assignee_id: str) -> None:
+        self.assigned.append((ticket_id, assignee_id))
+
+    async def comment(self, ticket_id: str, author_id: str, text: str, status: str | None) -> None:
+        self.comments.append((ticket_id, author_id, text, status))
+
+    async def handoff(self, run_id: str, requester_id: str, title: str, description: str, priority: str) -> str:
+        self.handoffs.append((run_id, requester_id, title, description, priority))
+        return "1a2b3c4d-0000-0000-0000-000000000000"
+
+
+def desk_row(ticket_id: str, priority: str, age: timedelta, status: str = "OPEN") -> dict[str, object]:
+    return {
+        "ticket_id": ticket_id,
+        "title": "Dock",
+        "priority": priority,
+        "status": status,
+        "requester_id": "alice",
+        "assignee_id": None,
+        "created_at": NOW - age,
+        "updated_at": NOW - age,
+    }
+
+
+async def test_only_the_service_desk_can_open_the_queue() -> None:
+    with pytest.raises(services.ForbiddenError):
+        await services.desk_queue(ALICE, Desk(), "open", NOW)
+    with pytest.raises(services.ForbiddenError):
+        await services.desk_ticket(CAROL, Desk(), "t1", NOW)
+
+
+async def test_the_queue_shows_each_tickets_sla_and_flags_overdue_ones() -> None:
+    desk = Desk([desk_row("t1", "high", timedelta(hours=5)), desk_row("t2", "low", timedelta(hours=5))])
+    items = await services.desk_queue(SAM, desk, "open", NOW)
+    assert [(item["reference"], item["overdue"]) for item in items] == [("TKT-t1", True), ("TKT-t2", False)]
+    assert items[0]["due_at"] == (NOW + timedelta(hours=-1)).isoformat()
+    assert items[0]["created_at"] == (NOW - timedelta(hours=5)).isoformat()
+    await services.desk_queue(SAM, desk, "mine", NOW)
+    await services.desk_queue(SAM, desk, "all", NOW)
+    assert desk.listed == [
+        (True, None, services.DESK_QUEUE),
+        (True, "sam", services.DESK_QUEUE),
+        (False, None, services.DESK_QUEUE),
+    ]
+    with pytest.raises(services.InvalidQuestionError):
+        await services.desk_queue(SAM, desk, "everything", NOW)
+
+
+async def test_a_resolved_ticket_is_never_overdue() -> None:
+    desk = Desk([desk_row("t1", "high", timedelta(days=3), status="RESOLVED")])
+    assert (await services.desk_queue(SAM, desk, "all", NOW))[0]["overdue"] is False
+
+
+async def test_an_agent_can_take_a_ticket_but_not_a_resolved_or_missing_one() -> None:
+    hour = timedelta(hours=1)
+    desk = Desk([desk_row("t1", "medium", hour), desk_row("t2", "medium", hour, "RESOLVED")])
+    await services.assign_ticket(SAM, desk, "t1")
+    assert desk.assigned == [("t1", "sam")]
+    with pytest.raises(services.ConflictError):
+        await services.assign_ticket(SAM, desk, "t2")
+    with pytest.raises(services.NotFoundError):
+        await services.assign_ticket(SAM, desk, "t9")
+    with pytest.raises(services.ForbiddenError):
+        await services.assign_ticket(ALICE, desk, "t1")
+
+
+async def test_a_reply_is_recorded_and_can_resolve_the_ticket() -> None:
+    desk = Desk([desk_row("t1", "medium", timedelta(hours=1))])
+    await services.reply_to_ticket(SAM, desk, "t1", "  Try the left port.  ", resolve=False)
+    await services.reply_to_ticket(SAM, desk, "t1", "Replaced the dock.", resolve=True)
+    assert desk.comments == [("t1", "sam", "Try the left port.", None), ("t1", "sam", "Replaced the dock.", "RESOLVED")]
+    with pytest.raises(services.InvalidQuestionError):
+        await services.reply_to_ticket(SAM, desk, "t1", "   ", resolve=False)
+    with pytest.raises(services.InvalidQuestionError):
+        await services.reply_to_ticket(SAM, desk, "t1", "x" * (services.MAX_QUESTION_LENGTH + 1), resolve=False)
+
+
+async def test_a_reply_to_a_resolved_ticket_is_refused() -> None:
+    desk = Desk([desk_row("t1", "medium", timedelta(hours=1), "RESOLVED")])
+    with pytest.raises(services.ConflictError):
+        await services.reply_to_ticket(SAM, desk, "t1", "One more thing", resolve=False)
+
+
+async def test_an_agent_reads_a_ticket_with_its_comments() -> None:
+    desk = Desk([desk_row("t1", "medium", timedelta(hours=1))])
+    desk.rows["t1"]["comments"] = [{"author_id": "sam", "text": "On it", "created_at": NOW}]
+    found = await services.desk_ticket(SAM, desk, "t1", NOW)
+    assert found["reference"] == "TKT-t1" and found["comments"][0]["created_at"] == NOW.isoformat()
+    with pytest.raises(services.NotFoundError):
+        await services.desk_ticket(SAM, desk, "t9", NOW)
+
+
+async def test_handing_off_an_answer_opens_a_ticket_with_the_question_and_answer() -> None:
+    from common.models import AgentRunState
+
+    desk = Desk()
+    state = AgentRunState(status="COMPLETED", answer="Restart the dock.", requester_id="alice")
+    made = await services.hand_off(ALICE, "run-1", state, "  My dock does not see the monitors  ", desk)
+    assert made == {"ticket_id": "1a2b3c4d-0000-0000-0000-000000000000", "reference": "TKT-1a2b3c4d"}
+    run_id, requester, title, description, priority = desk.handoffs[0]
+    assert (run_id, requester, priority) == ("run-1", "alice", "medium")
+    assert title == "Help with: My dock does not see the monitors"
+    assert "My dock does not see the monitors" in description and "Restart the dock." in description
+    long = await services.hand_off(ALICE, "run-2", state, "word " * 40, desk)
+    assert long["reference"] == "TKT-1a2b3c4d" and len(desk.handoffs[1][2]) <= len("Help with: ") + 80
+    unanswered = AgentRunState(status="FAILED", requester_id="alice")
+    await services.hand_off(ALICE, "run-3", unanswered, "Why?", desk)
+    assert "no answer" in desk.handoffs[2][3]
+
+
+async def test_only_the_person_who_asked_can_hand_off_an_answer() -> None:
+    from common.models import AgentRunState
+
+    state = AgentRunState(status="COMPLETED", answer="x", requester_id="dave")
+    with pytest.raises(services.NotFoundError):
+        await services.hand_off(ALICE, "run-1", state, "help", Desk())

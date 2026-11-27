@@ -25,7 +25,13 @@ from api.metrics import PrometheusAdmissionMetrics
 from api.ops import services as ops_services
 from api.ops.adapters import PostgresOpsStore
 from api.ops.router import router as ops_router
-from api.postgres import PostgresApprovalInbox, PostgresDocumentCatalog, PostgresIncidentDesk, PostgresRequestLog
+from api.postgres import (
+    PostgresApprovalInbox,
+    PostgresDocumentCatalog,
+    PostgresIncidentDesk,
+    PostgresRequestLog,
+    PostgresTicketDesk,
+)
 from api.runs import RunNotFoundError, RunUnavailableError, read_run_state
 from api.signoz import SignozClient, SignozTraces
 from common import storage
@@ -348,6 +354,97 @@ async def my_requests(
     feed: PostgresIncidentDesk = Depends(incident_feed),
 ) -> list[dict[str, object]]:
     return await services.requests_for(user, log, feed, datetime.now(UTC))
+
+
+async def ticket_desk() -> PostgresTicketDesk:
+    return PostgresTicketDesk(await pool())
+
+
+class HandoffRequest(BaseModel):
+    question: str = Field(max_length=4000)
+
+
+class DeskReply(BaseModel):
+    text: str = Field(max_length=4000)
+    resolve: bool = False
+
+
+def desk_error(error: Exception) -> HTTPException:
+    status = {
+        services.ForbiddenError: 403,
+        services.NotFoundError: 404,
+        services.ConflictError: 409,
+        services.InvalidQuestionError: 422,
+    }[type(error)]
+    return HTTPException(status_code=status, detail=str(error))
+
+
+DESK_ERRORS = (services.ForbiddenError, services.NotFoundError, services.ConflictError, services.InvalidQuestionError)
+
+
+@app.post("/agent/runs/{run_id}/handoff", status_code=201)
+async def hand_off(
+    run_id: str,
+    body: HandoffRequest,
+    user: UserContext = Depends(current_user),
+    client: Client = Depends(temporal),
+    desk: PostgresTicketDesk = Depends(ticket_desk),
+) -> dict[str, str]:
+    try:
+        state = await read_run_state(client.get_workflow_handle(run_id, result_type=AgentRunState))
+    except RunNotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except RunUnavailableError as error:
+        raise HTTPException(status_code=503, detail=str(error), headers={"Retry-After": "5"}) from error
+    try:
+        return await services.hand_off(user, run_id, state, body.question, desk)
+    except DESK_ERRORS as error:
+        raise desk_error(error) from error
+
+
+@app.get("/desk/tickets")
+async def desk_queue(
+    show: str = "open", user: UserContext = Depends(current_user), desk: PostgresTicketDesk = Depends(ticket_desk)
+) -> list[dict[str, object]]:
+    try:
+        return await services.desk_queue(user, desk, show, datetime.now(UTC))
+    except DESK_ERRORS as error:
+        raise desk_error(error) from error
+
+
+@app.get("/desk/tickets/{ticket_id}")
+async def desk_ticket(
+    ticket_id: str, user: UserContext = Depends(current_user), desk: PostgresTicketDesk = Depends(ticket_desk)
+) -> dict[str, object]:
+    try:
+        return await services.desk_ticket(user, desk, ticket_id, datetime.now(UTC))
+    except DESK_ERRORS as error:
+        raise desk_error(error) from error
+
+
+@app.post("/desk/tickets/{ticket_id}/assign")
+async def assign_ticket(
+    ticket_id: str, user: UserContext = Depends(current_user), desk: PostgresTicketDesk = Depends(ticket_desk)
+) -> dict[str, object]:
+    try:
+        await services.assign_ticket(user, desk, ticket_id)
+        return await services.desk_ticket(user, desk, ticket_id, datetime.now(UTC))
+    except DESK_ERRORS as error:
+        raise desk_error(error) from error
+
+
+@app.post("/desk/tickets/{ticket_id}/replies")
+async def reply_to_ticket(
+    ticket_id: str,
+    body: DeskReply,
+    user: UserContext = Depends(current_user),
+    desk: PostgresTicketDesk = Depends(ticket_desk),
+) -> dict[str, object]:
+    try:
+        await services.reply_to_ticket(user, desk, ticket_id, body.text, body.resolve)
+        return await services.desk_ticket(user, desk, ticket_id, datetime.now(UTC))
+    except DESK_ERRORS as error:
+        raise desk_error(error) from error
 
 
 @app.get("/incidents/mine")

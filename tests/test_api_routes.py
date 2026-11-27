@@ -262,3 +262,71 @@ async def test_people_see_only_their_own_requests(client: httpx.AsyncClient) -> 
     assert (await client.get("/me/requests")).status_code == 401
     mine = (await client.get("/me/requests", headers=BOB)).json()
     assert [item["id"] for item in mine] == ["TKT-bob-tick"] and mine[0]["kind"] == "ticket"
+
+
+class DeskFake:
+    def __init__(self) -> None:
+        from datetime import UTC, datetime
+
+        now = datetime.now(UTC)
+        self.row = {
+            "ticket_id": "t1",
+            "title": "Dock",
+            "priority": "medium",
+            "status": "OPEN",
+            "requester_id": "alice",
+            "assignee_id": None,
+            "created_at": now,
+            "updated_at": now,
+            "description": "d",
+            "comments": [],
+        }
+        self.events: list[str] = []
+
+    async def tickets(self, open_only: bool, assignee_id: str | None, limit: int) -> list[dict[str, object]]:
+        return [self.row]
+
+    async def ticket(self, ticket_id: str) -> dict[str, object] | None:
+        return self.row if ticket_id == "t1" else None
+
+    async def assign(self, ticket_id: str, assignee_id: str) -> None:
+        self.events.append(f"assign {assignee_id}")
+
+    async def comment(self, ticket_id: str, author_id: str, text: str, status: str | None) -> None:
+        self.events.append(f"comment {text} {status}")
+
+    async def handoff(self, run_id: str, requester_id: str, title: str, description: str, priority: str) -> str:
+        self.events.append(f"handoff {run_id} {requester_id}")
+        return "abcdef12-0000"
+
+
+SAM = {"X-User-Id": "sam", "X-User-Groups": "service-desk,employees"}
+
+
+async def test_the_desk_routes_are_for_the_service_desk_only(client: httpx.AsyncClient) -> None:
+    desk = DeskFake()
+    api_app.app.dependency_overrides[api_app.ticket_desk] = lambda: desk
+    assert (await client.get("/desk/tickets")).status_code == 401
+    assert (await client.get("/desk/tickets", headers=ALICE)).status_code == 403
+    assert (await client.get("/desk/tickets?show=everything", headers=SAM)).status_code == 422
+    assert (await client.get("/desk/tickets", headers=SAM)).json()[0]["reference"] == "TKT-t1"
+    assert (await client.get("/desk/tickets/t9", headers=SAM)).status_code == 404
+    assert (await client.post("/desk/tickets/t1/assign", headers=SAM)).json()["reference"] == "TKT-t1"
+    reply = await client.post("/desk/tickets/t1/replies", headers=SAM, json={"text": "Done", "resolve": True})
+    assert reply.status_code == 200 and desk.events == ["assign sam", "comment Done RESOLVED"]
+    desk.row["status"] = "RESOLVED"
+    assert (await client.post("/desk/tickets/t1/assign", headers=SAM)).status_code == 409
+
+
+async def test_only_the_asker_can_hand_an_answer_to_a_person(client: httpx.AsyncClient) -> None:
+    desk = DeskFake()
+    api_app.app.dependency_overrides[api_app.ticket_desk] = lambda: desk
+    body = {"question": "How do I fix my dock?"}
+    assert (await client.post("/agent/runs/agent-dave/handoff", json=body)).status_code == 401
+    assert (await client.post("/agent/runs/agent-dave/handoff", json=body, headers=ALICE)).status_code == 404
+    assert (await client.post("/agent/runs/agent-missing/handoff", json=body, headers=DAVE)).status_code == 404
+    blank = await client.post("/agent/runs/agent-dave/handoff", json={"question": " "}, headers=DAVE)
+    assert blank.status_code == 422
+    made = await client.post("/agent/runs/agent-dave/handoff", json=body, headers=DAVE)
+    assert made.status_code == 201 and made.json()["reference"] == "TKT-abcdef12"
+    assert desk.events == ["handoff agent-dave dave"]
