@@ -24,6 +24,8 @@ spec:
               image: antara-app:dev
               imagePullPolicy: Never
               command: ["python", "scripts/warm.py", "--api", "http://api:8000", "--browse", "--concurrency", "2", "--timeout", "300"]
+              env:
+                - {name: PYTHONUNBUFFERED, value: "1"}
               envFrom:
                 - secretRef: {name: antara-secrets, optional: true}
               resources:
