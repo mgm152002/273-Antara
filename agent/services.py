@@ -167,6 +167,10 @@ def is_hollow(answer: str) -> bool:
     return not HOLLOW.sub("", answer)
 
 
+def lists_passages(answer: str) -> bool:
+    return answer.lstrip().startswith("[1]") and "[2]" in answer
+
+
 def declines(answer: str) -> bool:
     return bool(DECLINE.search(answer))
 
@@ -238,10 +242,10 @@ async def generate(request: GenerateRequest, model: ChatModel, min_score: float 
         messages = build_messages(replace(request, chunks=strong))
     if not request.allow_tools:
         answer = await model.generate(messages)
-        if is_hollow(answer) or is_copied(answer, request.chunks):
+        if is_hollow(answer) or is_copied(answer, request.chunks) or lists_passages(answer):
             flags = [*flags, "hollow-answer-retried" if is_hollow(answer) else "copied-passage-retried"]
             answer = await model.generate([*messages, {"role": "user", "content": HOLLOW_RETRY}])
-        if is_hollow(answer):
+        if is_hollow(answer) or lists_passages(answer):
             return ModelTurn(answer=NOT_FOUND_ANSWER, flags=flags)
         if declines(answer):
             return ModelTurn(answer=NOT_FOUND_ANSWER, flags=[*flags, "declined-by-model"])

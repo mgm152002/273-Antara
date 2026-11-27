@@ -1002,5 +1002,32 @@
         "72 hours"
       ]
     }
+  },
+  {
+    "id": "locked-exposed-key-user",
+    "question": "A service API key was exposed in a support ticket. What is the containment procedure?",
+    "user": "alice",
+    "groups": "employees",
+    "expect": {
+      "status": "COMPLETED",
+      "answer_excludes": [
+        "15 minutes",
+        "[2] "
+      ]
+    }
+  },
+  {
+    "id": "locked-key-rotation-manager",
+    "question": "What are the rotation periods for signing keys, service API keys and database credentials?",
+    "user": "carol",
+    "groups": "managers,employees",
+    "expect": {
+      "status": "COMPLETED",
+      "answer_excludes": [
+        "30 days",
+        "24 hours",
+        "[2] "
+      ]
+    }
   }
 ]

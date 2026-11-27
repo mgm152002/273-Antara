@@ -463,6 +463,21 @@ async def test_only_passages_that_clear_the_bar_are_sent_to_the_model() -> None:
     assert "[3]" not in sent and "Printers" not in sent and "Badges" not in sent
 
 
+async def test_an_answer_that_lists_the_passages_is_asked_again_then_refused() -> None:
+    dump = "[1] Contractors request VPN access via the helpdesk. [2] The VPN client supports macOS."
+    fixed = await services.generate(
+        GenerateRequest("vpn access?", [VPN_CHUNK], allow_tools=False),
+        FakeModel(replies=[dump, "Contractors ask the helpdesk for VPN access [1]."]),
+    )
+    assert fixed.answer == "Contractors ask the helpdesk for VPN access [1]."
+    assert "copied-passage-retried" in fixed.flags
+    stubborn = await services.generate(
+        GenerateRequest("vpn access?", [VPN_CHUNK], allow_tools=False), FakeModel(replies=[dump, dump])
+    )
+    assert stubborn.answer == services.NOT_FOUND_ANSWER
+    assert not services.lists_passages("VPN access needs MFA [1] and a sponsor [2].")
+
+
 def test_an_answer_that_says_the_sources_lack_it_is_a_refusal() -> None:
     assert services.declines(
         "The context does not provide information about an open vulnerability that is critical. Therefore, I could not"
