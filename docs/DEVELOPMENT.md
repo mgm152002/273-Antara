@@ -26,7 +26,7 @@ The compose setup has no tracing backend; observability (SigNoz) runs in the clu
 
 The gateway forwards to Ollama on the host at `http://host.docker.internal:11434/v1`. Point it elsewhere with `LLM_UPSTREAM_URL` and `EMBED_UPSTREAM_URL`.
 
-The schema files in `deploy/sql` only run on an empty database. After pulling new schema files, reset the local data with `docker compose -f deploy/compose/docker-compose.yml down -v`.
+The schema files in `deploy/sql` only run on an empty database. After pulling new schema files, reset the local data with `docker compose -f deploy/compose/docker-compose.yml down -v`. `009_service_desk.sql` is additive and safe to run on a live database instead: `psql -U antara < deploy/sql/009_service_desk.sql` (on the lite stack, through `docker compose -p antara-lite ... exec -T app-db`).
 
 ## Demo identities
 
@@ -38,6 +38,7 @@ In header mode the web app has an identity picker, and API calls send `X-User-Id
 | bob | contractors | Ask; cannot see employee-only documents or request access |
 | carol | managers, employees | Approve or deny access requests |
 | dave | security-leads, employees | Decide requests after they escalate |
+| sam | service-desk, employees | Work the Service desk queue: take tickets, reply, resolve |
 
 ## Smoke test
 
