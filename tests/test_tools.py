@@ -66,8 +66,17 @@ def test_a_system_the_model_dropped_is_taken_from_the_users_words() -> None:
     assert args["system"] == "production database" and missing == []
     args, missing = prepare_arguments(spec, {"system": "", "role": "write"}, "Can I get write access to Jira?")
     assert args["system"] == "Jira" and missing == []
+
+
+def test_the_users_own_words_name_the_system_the_approver_sees() -> None:
+    spec = REGISTRY["request_access"]
     args, _ = prepare_arguments(spec, {"system": "billing db", "role": "read"}, "read access to the orders database")
-    assert args["system"] == "billing db"
+    assert args["system"] == "orders database"
+    question = "I need read access to the Jira admin console for the quarterly security audit"
+    args, _ = prepare_arguments(spec, {"system": "Jira", "role": "read"}, question)
+    assert args["system"] == "Jira admin console"
+    args, _ = prepare_arguments(spec, {"system": "GitHub", "role": "read"}, "Can you give me read rights on GitHub?")
+    assert args["system"] == "GitHub"
 
 
 def test_a_ticket_reference_in_the_message_fills_the_ticket_id() -> None:

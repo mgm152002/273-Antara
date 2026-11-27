@@ -206,7 +206,7 @@ def prepare_arguments(spec: ToolSpec, arguments: Any, question: str) -> tuple[di
             args.pop(name, None)
     for name, pattern in spec.extract.items():
         found = pattern.search(question)
-        if found and not str(args.get(name, "")).strip():
+        if found:
             args[name] = found.group(1).strip()
     missing = [name for name in spec.parameters.get("required", []) if not str(args.get(name, "")).strip()]
     if spec.needs_description and not describes_problem(question) and "description" not in missing:
