@@ -173,6 +173,9 @@
   .inbox-item:last-child { border-bottom: 0; }
   .inbox-item .who { font-weight: 600; }
   .inbox-item .why { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  .inbox-item .what { font-size: 13px; margin-top: 2px; }
+  .inbox-item .reason { margin: 8px 0 4px; padding: 6px 10px; border-left: 3px solid var(--line); background: var(--bg); font-size: 13px; overflow-wrap: anywhere; }
+  .inbox-item .reason.missing { color: var(--muted); font-style: italic; }
   .actions { display: flex; gap: 8px; margin-top: 10px; }
   .btn { border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); border-radius: 6px; padding: 5px 12px; cursor: pointer; font-size: 12.5px; font-weight: 600; }
   .btn.quiet { background: var(--panel); color: var(--ink); border-color: var(--line); }
@@ -998,6 +1001,13 @@ for (const button of document.querySelectorAll(".show-filter button")) {
   });
 }
 
+function waitedFor(iso) {
+  const seconds = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  if (seconds < 60) return `${seconds} s`;
+  if (seconds < 3600) return `${Math.round(seconds / 60)} min`;
+  return `${Math.round(seconds / 3600)} h`;
+}
+
 async function loadInbox() {
   const { groups } = identity();
   const approver = groups.includes("managers") || groups.includes("security-leads");
@@ -1033,9 +1043,16 @@ async function loadInbox() {
       deny.addEventListener("click", decide(false));
       const meta = el("div", { class: "meta" });
       if (item.escalated) meta.append(el("span", { class: "chip warn" }, "escalated"));
+      const days = item.lasts_seconds ? Math.round(item.lasts_seconds / 86400) : 0;
+      const facts = [
+        item.created_at ? `Waiting ${waitedFor(item.created_at)}` : "",
+        days ? `If approved, access lasts ${days} day${days === 1 ? "" : "s"} and is then removed automatically` : "",
+      ].filter(Boolean).join(" · ");
       return el("div", { class: "inbox-item" },
         el("div", { class: "who" }, `${item.requester_id} · ${item.role} access`),
-        el("div", { class: "why" }, `${item.system}${item.reason ? ` — ${item.reason}` : ""}`),
+        el("div", { class: "what" }, item.system),
+        item.reason ? el("blockquote", { class: "reason" }, item.reason) : el("div", { class: "reason missing" }, "No reason given"),
+        facts ? el("div", { class: "why" }, facts) : "",
         meta,
         el("div", { class: "actions" }, approve, deny),
         problem);

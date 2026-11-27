@@ -360,7 +360,8 @@ async def list_approvals(
     user: UserContext = Depends(current_user), approvals: PostgresApprovalInbox = Depends(inbox)
 ) -> list[dict[str, object]]:
     try:
-        return await services.approvals_for(user, approvals)
+        leases = {"read": settings.access_read_seconds, "write": settings.access_write_seconds}
+        return await services.approvals_for(user, approvals, leases)
     except services.ForbiddenError as error:
         raise HTTPException(status_code=403, detail=str(error)) from error
 

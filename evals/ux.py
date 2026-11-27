@@ -214,7 +214,11 @@ def approval(journey: Journey, approve: bool) -> None:
     except AssertionError:
         journey.check(False, "request never reached carol's inbox")
         return
-    journey.check("alice" in item.inner_text(), f"inbox item does not name the requester: {item.inner_text()}")
+    card = item.inner_text()
+    journey.check("alice" in card, f"inbox item does not name the requester: {card}")
+    journey.check("quarterly report" in card, f"the approver cannot see the reason: {card}")
+    journey.check(re.search(r"Waiting \d+ (s|min)", card) is not None, f"no waiting time: {card}")
+    journey.check(re.search(r"lasts \d+ days?", card) is not None, f"no access duration: {card}")
     item.get_by_role("button", name="Approve" if approve else "Deny").click()
     expect(item).to_have_count(0, timeout=20000)
     if approve:
