@@ -1,6 +1,7 @@
 #!/usr/bin/env sh
 set -e
 cd "$(dirname "$0")/.."
+export KUBECONFIG="${KUBECONFIG:-$PWD/deploy/local/.kube/kubeconfig.yaml}"
 command="${1:-}"
 [ $# -gt 0 ] && shift
 case "$command" in
