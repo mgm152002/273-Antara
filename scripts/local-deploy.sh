@@ -9,6 +9,7 @@ for node in antara-server antara-worker; do
     docker save antara-app:dev antara-signoz-udf:v0.0.1 | docker exec -i "$node" ctr -n k8s.io images import - >/dev/null
   fi
 done
+docker image prune -f --filter "label!=keep" >/dev/null
 kubectl apply -f deploy/signoz/crds.yaml >/dev/null
 kubectl -n antara delete job signoz-telemetrystore-migrator --ignore-not-found >/dev/null
 kubectl wait --for=condition=Established --timeout=60s crd/clickhouseinstallations.clickhouse.altinity.com >/dev/null
