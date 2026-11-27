@@ -1,5 +1,6 @@
 import asyncio
 import socket
+from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Any
 
@@ -20,10 +21,11 @@ from api.ops.adapters import (
 )
 from api.ops.flood import run_flood
 from api.postgres import PostgresIncidentDesk
+from api.runs import RunNotFoundError, RunUnavailableError, read_run_state
 from api.signoz import SignozClient, SignozMetrics
 from common.config import settings
 from common.db import pool
-from common.models import UserContext
+from common.models import AgentRunState, UserContext
 from common.queue_stats import TemporalQueueInspector
 
 router = APIRouter(prefix="/ops")
@@ -229,6 +231,17 @@ async def egress_window(
 def _incident_errors(error: Exception) -> HTTPException:
     status = 404 if isinstance(error, services.IncidentNotFoundError) else 422
     return HTTPException(status_code=status, detail=str(error))
+
+
+@router.get("/runs/{run_id}", dependencies=[Depends(operator)])
+async def run_lookup(run_id: str, client: Client = Depends(temporal)) -> dict[str, Any]:
+    try:
+        state = await read_run_state(client.get_workflow_handle(run_id.strip(), result_type=AgentRunState))
+    except RunNotFoundError as error:
+        raise HTTPException(status_code=404, detail="No request with that ID") from error
+    except RunUnavailableError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    return {"run_id": run_id.strip(), **asdict(state)}
 
 
 @router.get("/incidents/{incident_id}", dependencies=[Depends(operator)])

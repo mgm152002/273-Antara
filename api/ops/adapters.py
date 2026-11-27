@@ -235,7 +235,9 @@ class PostgresOpsStore:
                     "(SELECT count(*) FROM incidents WHERE status = 'OPEN'), "
                     "(SELECT count(*) FROM tickets), "
                     "(SELECT count(*) FROM access_grants WHERE revoked_at IS NULL), "
-                    "(SELECT count(*) FROM access_grants WHERE revoked_at IS NULL AND expires_at IS NOT NULL)"
+                    "(SELECT count(*) FROM access_grants WHERE revoked_at IS NULL AND expires_at IS NOT NULL), "
+                    "(SELECT count(*) FROM tickets WHERE status <> 'RESOLVED'), "
+                    "(SELECT count(*) FROM tickets WHERE status = 'OPEN' AND assignee_id IS NULL)"
                 )
             ).fetchone()
             documents = await (
@@ -262,6 +264,8 @@ class PostgresOpsStore:
             "tickets",
             "access_grants",
             "leases_active",
+            "tickets_open",
+            "tickets_unassigned",
         )
         return {**dict(zip(keys, row, strict=True)), "documents": dict(documents), "harness": dict(harness)}
 
