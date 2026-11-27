@@ -35,12 +35,22 @@ missing=""
 for pod in $(kubectl -n antara get pods -l app=ollama -o jsonpath='{.items[*].metadata.name}'); do
   has_models "$pod" || missing="$missing $pod"
 done
-if [ -n "$missing" ]; then
-  kubectl -n antara delete networkpolicy default-deny allow-egress-inside-cluster --ignore-not-found >/dev/null
-  for pod in $missing; do
-    for model in $MODELS; do kubectl -n antara exec "$pod" -- ollama pull "$model" >/dev/null; done
+pull() {
+  for _ in $(seq 1 10); do
+    kubectl -n antara exec "$1" -- ollama pull "$2" >/dev/null 2>&1 && return 0
+    sleep 10
   done
-  render | kubectl apply -f - >/dev/null
+  kubectl -n antara exec "$1" -- ollama pull "$2" >/dev/null
+}
+if [ -n "$missing" ]; then
+  kubectl -n kube-system rollout status deploy/coredns --timeout=300s >/dev/null
+  KUBECONFIG="$KUBECONFIG" scripts/egress-window.sh open >/dev/null
+  trap 'KUBECONFIG="$KUBECONFIG" scripts/egress-window.sh close >/dev/null' EXIT
+  for pod in $missing; do
+    for model in $MODELS; do pull "$pod" "$model"; done
+  done
+  KUBECONFIG="$KUBECONFIG" scripts/egress-window.sh close >/dev/null
+  trap - EXIT
 fi
 
 echo "==> Rolling out the app"
