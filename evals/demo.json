@@ -976,5 +976,31 @@
       ],
       "no_tools": true
     }
+  },
+  {
+    "id": "sre-vault-unseal",
+    "question": "How many key holders are needed to unseal the vault?",
+    "user": "erin",
+    "groups": "operators,employees",
+    "expect": {
+      "status": "COMPLETED",
+      "answer_contains_any": [
+        "3",
+        "three"
+      ]
+    }
+  },
+  {
+    "id": "sre-critical-vuln",
+    "question": "Which open vulnerability is critical and how fast must it be patched?",
+    "user": "erin",
+    "groups": "operators,employees",
+    "expect": {
+      "status": "COMPLETED",
+      "answer_contains_all": [
+        "SEC-2026-021",
+        "72 hours"
+      ]
+    }
   }
 ]

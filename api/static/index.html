@@ -201,7 +201,7 @@
         <option value="alice|employees" data-role="User" data-can="asks questions, files tickets">alice · User</option>
         <option value="dave|security-leads,employees" data-role="Service desk" data-can="security runbooks, publishes documents">dave · Service desk</option>
         <option value="carol|managers,employees" data-role="Manager" data-can="approves access requests">carol · Manager</option>
-        <option value="erin|operators,employees" data-role="SRE" data-can="publishes documents, runs the ops console">erin · SRE</option>
+        <option value="erin|operators,employees" data-role="SRE" data-can="security runbooks, runs the ops console">erin · SRE</option>
       </select>
     </div>
   </div>
@@ -242,11 +242,11 @@
         <div class="tier">
           <span class="label">Security</span>
           <div class="prompts">
-            <button type="button" class="sample" data-groups="security-leads" data-q="Which open vulnerability is critical and how fast must it be patched?">Open vulnerabilities</button>
-            <button type="button" class="sample" data-groups="security-leads" data-note="redacted" data-q="What is the payments webhook signing key?">Signing key</button>
-            <button type="button" class="sample" data-groups="security-leads" data-q="How many key holders are needed to unseal the vault?">Vault unseal</button>
-            <button type="button" class="sample" data-groups="security-leads" data-q="What is the procedure if a secret is leaked?">Leaked secret</button>
-            <button type="button" class="sample" data-groups="security-leads" data-q="How often are service API keys rotated?">API key rotation</button>
+            <button type="button" class="sample" data-groups="security-leads,operators" data-q="Which open vulnerability is critical and how fast must it be patched?">Open vulnerabilities</button>
+            <button type="button" class="sample" data-groups="security-leads,operators" data-note="redacted" data-q="What is the payments webhook signing key?">Signing key</button>
+            <button type="button" class="sample" data-groups="security-leads,operators" data-q="How many key holders are needed to unseal the vault?">Vault unseal</button>
+            <button type="button" class="sample" data-groups="security-leads,operators" data-q="What is the procedure if a secret is leaked?">Leaked secret</button>
+            <button type="button" class="sample" data-groups="security-leads,operators" data-q="How often are service API keys rotated?">API key rotation</button>
           </div>
         </div>
       </div>

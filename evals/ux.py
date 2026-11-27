@@ -103,7 +103,7 @@ def first_view(journey: Journey) -> None:
         "alice": {"inbox": False, "security": False, "acl": ["employees"]},
         "dave": {"inbox": True, "security": True, "acl": None},
         "carol": {"inbox": True, "security": False, "acl": ["employees", "managers"]},
-        "erin": {"inbox": False, "security": False, "acl": None},
+        "erin": {"inbox": False, "security": True, "acl": None},
     }
     for persona, want in expectations.items():
         page = journey.open(persona)

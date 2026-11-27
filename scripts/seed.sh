@@ -10,7 +10,7 @@ AUTH_TOKEN="Authorization: Bearer ${ANTARA_SERVICE_TOKEN:-}"
 
 audience() {
   case "$1" in
-    open-vulnerabilities-embargoed.md | secrets-management.md) echo "security-leads" ;;
+    open-vulnerabilities-embargoed.md | secrets-management.md) echo "security-leads,operators" ;;
     hr-compensation-confidential.md) echo "employees,managers" ;;
     api-rate-limits.md | backup-and-disaster-recovery.md | customer-data-classification.md | infrastructure-and-environments.md | payments-service-architecture.md) echo "$INTERNAL" ;;
     hardware-and-equipment-requests.md | printing.md | vpn-faq.md | wifi.md) echo "employees" ;;
