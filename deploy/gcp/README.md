@@ -1,6 +1,6 @@
 # Deploying Antara on Google Cloud
 
-The same two-node layout as [deploy/aws](../aws/README.md), on two `t2a-standard-4` ARM VMs (4 vCPUs, 16 GB each) in `us-central1-a`. `antara-server` holds the control plane and the database primaries; `antara-worker` is tainted `antara.dev/workers-only`. The app is public at `https://<static-ip>.sslip.io` behind a password login, with a Let's Encrypt certificate. The images built on Apple Silicon run as they are.
+The same two-node layout as [deploy/aws](../aws/README.md), on two `t2a-standard-4` ARM VMs (4 vCPUs, 16 GB each) in `us-central1-a`. `antara-server` holds the control plane and the database primaries; `antara-worker` is tainted `antara.dev/workers-only`. The app is public at `https://<static-ip>.sslip.io` with a Let's Encrypt certificate and no login: as on the laptop, the role picker chooses who you are, so anyone with the link can use the ops console, SigNoz and the Temporal UI. The images built on Apple Silicon run as they are.
 
 ## Cost
 
@@ -25,7 +25,7 @@ deploy/gcp/deploy.sh
 export KUBECONFIG=~/273-Antara/deploy/gcp/.kubeconfig
 ```
 
-`create-infra.sh` makes the network `antara` (10.20.0.0/24, clear of the k3s pod and service ranges), firewall rules (SSH and the Kubernetes API from your IP only, 80 and 443 from anywhere), an SSH key in `deploy/gcp/antara-gcp.pem`, a static IP and the two VMs. `deploy.sh` makes the demo logins on its first run and prints the shared password; run it again after every code change.
+`create-infra.sh` makes the network `antara` (10.20.0.0/24, clear of the k3s pod and service ranges), firewall rules (SSH and the Kubernetes API from your IP only, 80 and 443 from anywhere), an SSH key in `deploy/gcp/antara-gcp.pem`, a static IP and the two VMs. Run `deploy.sh` again after every code change.
 
 ## Lock egress, save credits, tear down
 

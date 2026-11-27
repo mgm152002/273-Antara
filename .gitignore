@@ -18,6 +18,4 @@ deploy/aws/.demo-password
 deploy/aws/overlay/login.env
 deploy/gcp/.state
 deploy/gcp/.kubeconfig
-deploy/gcp/.demo-password
-deploy/gcp/overlay/login.env
 deploy/gcp/*.pub

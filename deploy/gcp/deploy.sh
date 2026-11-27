@@ -7,7 +7,6 @@ OVERLAY="$GCP_DIR/overlay"
 MODELS="qwen2.5:1.5b nomic-embed-text"
 APPS="api gateway agent tools ingest-cpu ingest-gpu reconciler"
 
-[ -f "$OVERLAY/login.env" ] || "$GCP_DIR/secrets.sh"
 render() { kubectl kustomize --load-restrictor LoadRestrictionsNone "$OVERLAY" | sed "s/ANTARA_HOST/$HOST/g"; }
 has_models() {
   local list
@@ -65,7 +64,6 @@ done
 curl -fs -o /dev/null "https://$HOST/healthz" || { echo "https://$HOST is not answering yet" >&2; exit 1; }
 
 echo "==> Loading the demo documents"
-ANTARA_URL="https://$HOST" ANTARA_SERVICE_TOKEN="$(grep '^SERVICE_TOKEN=' "$OVERLAY/login.env" | cut -d= -f2-)" scripts/seed.sh
+ANTARA_URL="https://$HOST" scripts/seed.sh
 
 echo "Antara is live at https://$HOST  (ops console: https://$HOST/ops, SigNoz: https://$HOST/signoz)"
-echo "Users: alice carol dave erin   Password: $(cat "$GCP_DIR/.demo-password" 2>/dev/null || echo 'see deploy/gcp/.demo-password')"

@@ -3,19 +3,9 @@ kind: Kustomization
 resources:
   - ../../local/overlay
   - ../../aws/overlay/traefik.yaml
-generatorOptions:
-  disableNameSuffixHash: true
-secretGenerator:
-  - name: antara-login
-    namespace: antara
-    envs: [login.env]
 patches:
-  - target: {kind: Deployment, name: api}
-    patch: |-
-      - {op: add, path: /spec/template/spec/containers/0/envFrom/-, value: {secretRef: {name: antara-login}}}
   - target: {kind: ConfigMap, name: antara-config}
     patch: |-
-      - {op: replace, path: /data/AUTH_MODE, value: password}
       - {op: add, path: /data/ENVIRONMENT_LABEL, value: "gcp · k3s"}
   - target: {kind: Ingress, name: "antara|antara-tools"}
     patch: |-
