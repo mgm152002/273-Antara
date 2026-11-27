@@ -11,4 +11,5 @@ RUN arch=$(uname -m | sed s/aarch64/arm64/ | sed s/x86_64/amd64/) \
  && chmod +x /tmp/histogram-quantile
 
 FROM alpine:3.18.2
+LABEL project=antara
 COPY --from=fetch /tmp/histogram-quantile /histogram-quantile
