@@ -112,11 +112,15 @@ def first_view(journey: Journey) -> None:
         journey.check(inbox == want["inbox"], f"{persona}: approvals inbox visible={inbox}")
         locked = page.locator(".sample.locked", has_text="Vault unseal").count() == 1
         journey.check(locked != want["security"], f"{persona}: security samples locked={locked}")
-        acl = page.locator("#acl input").evaluate_all("boxes => boxes.map((box) => box.value)")
+        shown = page.locator("#acl input").evaluate_all("boxes => boxes.map((box) => box.value)")
+        journey.check(len(shown) == 5, f"{persona}: upload lists only {shown}")
+        usable = page.locator("#acl input:enabled").evaluate_all("boxes => boxes.map((box) => box.value)")
         if want["acl"] is not None:
-            journey.check(acl == want["acl"], f"{persona}: upload may share with {acl}")
+            journey.check(usable == want["acl"], f"{persona}: upload may share with {usable}")
+            locked = page.locator("#acl label.locked").first.get_attribute("title") or ""
+            journey.check("publish" in locked, f"{persona}: a locked group does not say why: {locked!r}")
         else:
-            journey.check(len(acl) == 5, f"{persona}: publisher sees only {acl}")
+            journey.check(len(usable) == 5, f"{persona}: publisher may use only {usable}")
         journey.check(page.get_by_text("Your incidents").count() == 0, f"{persona}: 'Your incidents' panel is back")
         if persona == "alice":
             deletable = page.locator("#docs .remove:visible").count()

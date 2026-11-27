@@ -177,6 +177,7 @@
   .upload fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; }
   .upload fieldset legend { padding: 0; margin-bottom: 6px; }
   .upload fieldset label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+  .upload fieldset label.locked { color: var(--muted); cursor: not-allowed; }
   .upload input[type=file] { font-size: 12.5px; max-width: 100%; }
   .empty { color: var(--muted); font-size: 13px; }
 </style>
@@ -873,11 +874,12 @@ async function loadInbox() {
 function markClearance() {
   const mine = identity().groups.split(",");
   const publisher = mine.some((group) => PUBLISHERS.includes(group));
-  const options = publisher ? GROUPS : GROUPS.filter((group) => mine.includes(group));
-  $("acl").replaceChildren(el("legend", { class: "label" }, "Visible to"), ...options.map((group) => {
+  $("acl").replaceChildren(el("legend", { class: "label" }, "Visible to"), ...GROUPS.map((group) => {
     const box = el("input", { type: "checkbox", value: group });
     box.checked = mine.includes(group);
-    return el("label", {}, box, group);
+    if (publisher || mine.includes(group)) return el("label", {}, box, group);
+    box.disabled = true;
+    return el("label", { class: "locked", title: `Only the service desk and administrators can publish to ${group}` }, box, group);
   }));
   for (const button of document.querySelectorAll(".sample")) {
     const allowed = button.dataset.groups.split(",").some((group) => mine.includes(group));
