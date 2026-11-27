@@ -112,8 +112,12 @@ def first_view(journey: Journey) -> None:
         journey.check(inbox == want["inbox"], f"{persona}: approvals inbox visible={inbox}")
         locked = page.locator(".sample.locked", has_text="Vault unseal").count() == 1
         journey.check(locked != want["security"], f"{persona}: security samples locked={locked}")
-        shown = page.locator("#acl input").evaluate_all("boxes => boxes.map((box) => box.value)")
+        shown = page.locator("#acl label").evaluate_all("labels => labels.map((label) => label.textContent.trim())")
+        roles = page.locator("#who option").evaluate_all("options => options.map((option) => option.dataset.role)")
+        journey.check(shown[: len(roles)] == roles, f"{persona}: upload groups {shown} do not follow the roles {roles}")
         journey.check(len(shown) == 5, f"{persona}: upload lists only {shown}")
+        audiences = " ".join(page.locator("#docs .groups").all_inner_texts())
+        journey.check("operators" not in audiences and "security leads" not in audiences, f"raw groups: {audiences}")
         usable = page.locator("#acl input:enabled").evaluate_all("boxes => boxes.map((box) => box.value)")
         if want["acl"] is not None:
             journey.check(usable == want["acl"], f"{persona}: upload may share with {usable}")
