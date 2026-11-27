@@ -230,3 +230,45 @@ class PostgresIncidentDesk:
             }
             for row in rows
         ]
+
+
+class PostgresRequestLog:
+    def __init__(self, pool: AsyncConnectionPool) -> None:
+        self._pool = pool
+
+    async def tickets_of(self, requester_id: str, limit: int) -> list[dict[str, Any]]:
+        async with self._pool.connection() as conn:
+            rows = await (
+                await conn.execute(
+                    "SELECT ticket_id::text, title, status, created_at FROM tickets "
+                    "WHERE requester_id = %s ORDER BY created_at DESC LIMIT %s",
+                    (requester_id, limit),
+                )
+            ).fetchall()
+        return [{"ticket_id": r[0], "title": r[1], "status": r[2], "created_at": r[3]} for r in rows]
+
+    async def access_of(self, requester_id: str, limit: int) -> list[dict[str, Any]]:
+        async with self._pool.connection() as conn:
+            rows = await (
+                await conn.execute(
+                    "SELECT a.approval_id::text, a.system, a.role, a.reason, a.status, a.escalated, a.decided_by, "
+                    "a.created_at, a.decided_at, g.expires_at, g.revoked_at FROM approvals a "
+                    "LEFT JOIN access_grants g ON g.run_id = a.run_id AND g.requester_id = a.requester_id "
+                    "WHERE a.requester_id = %s ORDER BY a.created_at DESC LIMIT %s",
+                    (requester_id, limit),
+                )
+            ).fetchall()
+        keys = (
+            "approval_id",
+            "system",
+            "role",
+            "reason",
+            "status",
+            "escalated",
+            "decided_by",
+            "created_at",
+            "decided_at",
+            "expires_at",
+            "revoked_at",
+        )
+        return [dict(zip(keys, row, strict=True)) for row in rows]
