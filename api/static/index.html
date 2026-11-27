@@ -212,12 +212,12 @@
     <a href="/#assistant" data-page="assistant">Assistant</a>
     <a href="/#documents" data-page="documents">Documents<span class="count" id="nav-docs"></span></a>
     <a href="/#approvals" data-page="approvals" id="nav-approvals" hidden>Approvals<span class="count alert" id="nav-inbox"></span></a>
-    <span class="group">Operations</span>
-    <a href="/ops#overview">Overview</a>
-    <a href="/ops#cluster">Cluster</a>
-    <a href="/ops#egress">Egress</a>
-    <a href="/ops#incidents">Incidents</a>
-    <a href="/ops#observability">Observability</a>
+    <span class="group" data-needs="operators" hidden>Operations</span>
+    <a href="/ops#overview" data-needs="operators" hidden>Overview</a>
+    <a href="/ops#cluster" data-needs="operators" hidden>Cluster</a>
+    <a href="/ops#egress" data-needs="operators" hidden>Egress</a>
+    <a href="/ops#incidents" data-needs="operators" hidden>Incidents</a>
+    <a href="/ops#observability" data-needs="operators" hidden>Observability</a>
   </nav>
   <div class="side-foot">
     <div class="identity" id="account" hidden>
@@ -228,7 +228,8 @@
       <span>Signed in as</span>
       <select id="who" aria-label="Signed in as">
         <option value="alice|employees" data-role="User" data-can="asks questions, files tickets">alice · User</option>
-        <option value="dave|security-leads,employees" data-role="Service desk" data-can="security runbooks, publishes documents">dave · Service desk</option>
+        <option value="bob|contractors" data-role="Contractor" data-can="asks questions, sees contractor documents only">bob · Contractor</option>
+        <option value="dave|security-leads,employees" data-role="Security lead" data-can="decides escalated requests, security runbooks, publishes documents">dave · Security lead</option>
         <option value="carol|managers,employees" data-role="Manager" data-can="approves access requests">carol · Manager</option>
         <option value="erin|operators,employees" data-role="SRE" data-can="security runbooks, runs the ops console">erin · SRE</option>
       </select>
@@ -364,7 +365,7 @@
     </div>
   </div>
   <div class="page" data-page="approvals" hidden>
-    <div class="page-head"><div><h1>Approvals</h1><p>Access requests waiting for a decision. A request nobody decides within 2 minutes escalates to the service desk.</p></div></div>
+    <div class="page-head"><div><h1>Approvals</h1><p>Access requests waiting for a decision. A request nobody decides within 2 minutes escalates to a security lead.</p></div></div>
     <section class="panel" id="inbox-section">
       <div class="panel-head"><h2>Pending approvals</h2></div>
       <div id="inbox"></div>
@@ -379,8 +380,8 @@ const terminal = new Set(["COMPLETED", "DENIED", "FAILED", "EXPIRED"]);
 const conversation = [];
 const STRONG_MATCH = 0.6;
 const GROUPS = ["employees", "security-leads", "managers", "operators", "contractors"];
-const UPLOAD_GROUPS = ["employees", "security-leads", "managers", "operators"];
-const ROLE_NAMES = { employees: "User", "security-leads": "Service desk", managers: "Manager", operators: "SRE", contractors: "Contractor" };
+const UPLOAD_GROUPS = ["employees", "contractors", "security-leads", "managers", "operators"];
+const ROLE_NAMES = { employees: "User", "security-leads": "Security lead", managers: "Manager", operators: "SRE", contractors: "Contractor" };
 const PUBLISHERS = ["security-leads", "operators"];
 const docTitles = new Map();
 const SVG = "http://www.w3.org/2000/svg";
@@ -946,8 +947,11 @@ function markClearance() {
     const name = ROLE_NAMES[group];
     if (publisher || mine.includes(group)) return el("label", {}, box, name);
     box.disabled = true;
-    return el("label", { class: "locked", title: `Only the service desk and SREs can publish to ${name}` }, box, name);
+    return el("label", { class: "locked", title: `Only security leads and SREs can publish to ${name}` }, box, name);
   }));
+  for (const item of document.querySelectorAll("[data-needs]")) {
+    item.hidden = !item.dataset.needs.split(",").some((group) => mine.includes(group));
+  }
   for (const button of document.querySelectorAll(".sample")) {
     const allowed = button.dataset.groups.split(",").some((group) => mine.includes(group));
     button.classList.toggle("locked", !allowed);
