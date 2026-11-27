@@ -269,11 +269,36 @@ async def test_my_requests_describe_each_access_request_by_where_it_stands() -> 
     assert items["a-PENDING"]["updated_at"] == (NOW - timedelta(hours=2)).isoformat()
 
 
+def ticket_row(
+    ticket_id: str, title: str, status: str, at: datetime, assignee: str | None = None, reply: str | None = None
+) -> dict[str, object]:
+    return {
+        "ticket_id": ticket_id,
+        "title": title,
+        "status": status,
+        "created_at": at,
+        "updated_at": at,
+        "assignee_id": assignee,
+        "latest_reply": reply,
+    }
+
+
+async def test_a_ticket_someone_took_says_who_has_it_and_their_latest_reply() -> None:
+    log = RequestLog([ticket_row("1a2b3c4d-0000", "Dock", "IN_PROGRESS", NOW, "sam", "Try the left port")], [])
+
+    class NoIncidents:
+        async def reported_by(self, reporter_id: str, limit: int) -> list[dict[str, object]]:
+            return []
+
+    ticket = (await services.requests_for(ALICE, log, NoIncidents(), NOW))[0]
+    assert (ticket["status"], ticket["detail"], ticket["open"]) == ("With sam", "Try the left port", True)
+
+
 async def test_my_requests_include_tickets_and_incidents_open_ones_first_newest_first() -> None:
     log = RequestLog(
         [
-            {"ticket_id": "1a2b3c4d-0000", "title": "Dock", "status": "OPEN", "created_at": NOW - timedelta(days=1)},
-            {"ticket_id": "9f8e7d6c-0000", "title": "Mouse", "status": "RESOLVED", "created_at": NOW},
+            ticket_row("1a2b3c4d-0000", "Dock", "OPEN", NOW - timedelta(days=1)),
+            ticket_row("9f8e7d6c-0000", "Mouse", "RESOLVED", NOW, reply="Replaced the mouse"),
         ],
         [access("DENIED", decided_at=NOW - timedelta(minutes=1))],
     )
@@ -285,8 +310,8 @@ async def test_my_requests_include_tickets_and_incidents_open_ones_first_newest_
         ("access", False),
     ]
     ticket = items[1]
-    assert (ticket["id"], ticket["title"], ticket["status"]) == ("TKT-1a2b3c4d", "Dock", "Open")
-    assert items[2]["status"] == "Resolved"
+    assert (ticket["id"], ticket["title"], ticket["status"]) == ("TKT-1a2b3c4d", "Dock", "Waiting on the service desk")
+    assert (items[2]["status"], items[2]["detail"]) == ("Resolved", "Replaced the mouse")
     assert items[0]["status"] == "Open" and items[0]["title"] == "VPN is down"
     assert log.asked == [("tickets", "alice", services.MY_REQUESTS), ("access", "alice", services.MY_REQUESTS)]
 

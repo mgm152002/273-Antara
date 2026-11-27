@@ -1006,7 +1006,7 @@ function requestTone(item) {
 }
 
 function requestRow(item) {
-  const label = item.kind === "incident" ? "Latest update: " : item.kind === "access" ? "Your reason: " : "";
+  const label = { incident: "Latest update: ", access: "Your reason: ", ticket: "Latest reply: " }[item.kind] || "";
   const when = [item.kind === "ticket" ? item.id : null, item.updated_at ? `updated ${minutesAgo(item.updated_at)}` : null,
     item.expires_at ? `until ${DATE_TIME.format(new Date(item.expires_at))}` : null].filter(Boolean).join(" · ");
   return el("li", { class: `request${item.open ? "" : " closed"}` },

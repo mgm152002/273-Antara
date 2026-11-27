@@ -12,10 +12,21 @@ async def test_a_requester_reads_their_own_tickets_newest_first(db) -> None:
             "('Dock', 'no monitors', 'alice', now() - interval '1 day'), "
             "('Mouse', 'broken', 'alice', now()), ('Printer', 'jam', 'bob', now())"
         )
+        await conn.execute(
+            "INSERT INTO ticket_comments (ticket_id, author_id, text) SELECT ticket_id, 'sam', text FROM tickets, "
+            "(VALUES ('first reply'), ('latest reply')) AS replies(text) WHERE title = 'Dock'"
+        )
+        await conn.execute(
+            "UPDATE ticket_comments SET created_at = now() + interval '1 minute' WHERE text = 'latest reply'"
+        )
+        await conn.execute("UPDATE tickets SET assignee_id = 'sam', status = 'IN_PROGRESS' WHERE title = 'Dock'")
     tickets = await PostgresRequestLog(db).tickets_of("alice", 5)
     assert [ticket["title"] for ticket in tickets] == ["Mouse", "Dock"]
     assert tickets[0]["status"] == "OPEN" and len(tickets[0]["ticket_id"]) == 36
-    assert tickets[0]["created_at"].tzinfo is not None
+    assert tickets[0]["created_at"].tzinfo is not None and tickets[0]["latest_reply"] is None
+    dock = tickets[1]
+    assert (dock["status"], dock["assignee_id"], dock["latest_reply"]) == ("IN_PROGRESS", "sam", "latest reply")
+    assert dock["updated_at"].tzinfo is not None
 
 
 async def test_access_requests_come_with_the_grant_they_produced(db) -> None:

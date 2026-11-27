@@ -258,16 +258,23 @@ def _access_item(row: dict[str, Any], now: datetime) -> dict[str, Any]:
     }
 
 
+def _ticket_status(row: dict[str, Any]) -> str:
+    if row["status"] == "OPEN":
+        return "Waiting on the service desk"
+    if row["status"] == "IN_PROGRESS":
+        return f"With {row['assignee_id']}"
+    return row["status"].capitalize()
+
+
 def _ticket_item(row: dict[str, Any]) -> dict[str, Any]:
-    still_open = row["status"] not in {"RESOLVED", "CLOSED"}
     return {
         "kind": "ticket",
         "id": f"TKT-{row['ticket_id'][:8]}",
         "title": row["title"],
-        "status": row["status"].capitalize(),
-        "open": still_open,
-        "detail": None,
-        "updated_at": row["created_at"].isoformat(),
+        "status": _ticket_status(row),
+        "open": row["status"] not in {"RESOLVED", "CLOSED"},
+        "detail": row.get("latest_reply"),
+        "updated_at": row["updated_at"].isoformat(),
         "expires_at": None,
     }
 
