@@ -192,6 +192,26 @@
   .request .detail span { color: var(--muted); }
   .request .when { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
   .request.closed .title { font-weight: 500; color: var(--muted); }
+  .desk-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 1.1fr); gap: 16px; align-items: start; }
+  @media (max-width: 1000px) { .desk-grid { grid-template-columns: minmax(0, 1fr); } }
+  .desk-list { list-style: none; margin: 0; padding: 0; }
+  .desk-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; width: 100%; text-align: left; padding: 10px 16px; border: 0; border-bottom: 1px solid var(--hair); background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
+  .desk-row:hover, .desk-row[aria-current="true"] { background: var(--bg); }
+  .desk-row .ref { font: 500 11px/1.4 var(--mono); color: var(--muted); }
+  .desk-row .title { font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; }
+  .desk-row .sub { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
+  .desk-row .sub .late { color: var(--bad); font-weight: 600; }
+  .desk-row .chip { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
+  #desk-detail { padding: 14px 16px; display: grid; gap: 10px; }
+  #desk-detail h3 { margin: 2px 0 0; font-size: 16px; overflow-wrap: anywhere; }
+  #desk-detail .ref { font: 500 11px/1.4 var(--mono); color: var(--muted); }
+  #desk-detail .facts { font-size: 12.5px; color: var(--muted); }
+  #desk-detail .description { white-space: pre-wrap; font-size: 13px; padding: 10px 12px; background: var(--bg); border-radius: 6px; overflow-wrap: anywhere; }
+  #desk-detail .comment { font-size: 13px; padding: 8px 0; border-top: 1px solid var(--hair); overflow-wrap: anywhere; }
+  #desk-detail .comment b { font-weight: 600; }
+  #desk-detail .comment span { color: var(--muted); font-size: 12px; }
+  #desk-detail textarea { width: 100%; min-height: 72px; box-sizing: border-box; padding: 8px 10px; font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; resize: vertical; }
+  #desk-detail .actions { display: flex; flex-wrap: wrap; gap: 8px; }
   .show-filter { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--hair); }
   .show-filter button { font: inherit; font-size: 12px; padding: 3px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
   .show-filter button[aria-pressed="true"] { background: var(--panel); color: var(--ink); font-weight: 600; }
@@ -227,6 +247,7 @@
     <span class="group">Helpdesk</span>
     <a href="/#assistant" data-page="assistant">Assistant</a>
     <a href="/#requests" data-page="requests">My requests<span class="count" id="nav-requests"></span></a>
+    <a href="/#desk" data-page="desk" data-needs="service-desk" hidden>Service desk<span class="count alert" id="nav-desk"></span></a>
     <a href="/#documents" data-page="documents">Documents<span class="count" id="nav-docs"></span></a>
     <a href="/#approvals" data-page="approvals" id="nav-approvals" hidden>Approvals<span class="count alert" id="nav-inbox"></span></a>
     <span class="group" data-needs="operators" hidden>Operations</span>
@@ -246,6 +267,7 @@
       <select id="who" aria-label="Signed in as">
         <option value="alice|employees" data-role="User" data-can="asks questions, files tickets">alice · User</option>
         <option value="bob|contractors" data-role="Contractor" data-can="asks questions, sees contractor documents only">bob · Contractor</option>
+        <option value="sam|service-desk,employees" data-role="Service desk" data-can="works the tickets the assistant could not solve">sam · Service desk</option>
         <option value="dave|security-leads,employees" data-role="Security lead" data-can="decides escalated requests, security runbooks, publishes documents">dave · Security lead</option>
         <option value="carol|managers,employees" data-role="Manager" data-can="approves access requests">carol · Manager</option>
         <option value="erin|operators,employees" data-role="SRE" data-can="security runbooks, runs the ops console">erin · SRE</option>
@@ -394,6 +416,25 @@
       <div id="requests-error" class="error"></div>
     </section>
   </div>
+  <div class="page" data-page="desk" data-off="yes" hidden>
+    <div class="page-head"><div><h1>Service desk</h1><p>Tickets the assistant opened or could not solve. Take one, reply to the requester, and resolve it; the requester sees every reply under My requests.</p></div></div>
+    <div class="desk-grid">
+      <section class="panel">
+        <div class="panel-head"><h2>Queue</h2>
+          <div class="show-filter" id="desk-filter" role="group" aria-label="Show">
+            <button type="button" data-show="open" aria-pressed="true">Open</button>
+            <button type="button" data-show="mine" aria-pressed="false">Mine</button>
+            <button type="button" data-show="all" aria-pressed="false">All</button>
+          </div>
+        </div>
+        <div id="desk-queue"></div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Ticket</h2></div>
+        <div id="desk-detail"><div class="empty">Pick a ticket from the queue.</div></div>
+      </section>
+    </div>
+  </div>
   <div class="page" data-page="approvals" hidden>
     <div class="page-head"><div><h1>Approvals</h1><p>Access requests waiting for a decision. A request nobody decides within 2 minutes escalates to a security lead.</p></div></div>
     <section class="panel" id="inbox-section">
@@ -409,9 +450,9 @@ const $ = (id) => document.getElementById(id);
 const terminal = new Set(["COMPLETED", "DENIED", "FAILED", "EXPIRED"]);
 const conversation = [];
 const STRONG_MATCH = 0.6;
-const GROUPS = ["employees", "security-leads", "managers", "operators", "contractors"];
-const UPLOAD_GROUPS = ["employees", "contractors", "security-leads", "managers", "operators"];
-const ROLE_NAMES = { employees: "User", "security-leads": "Security lead", managers: "Manager", operators: "SRE", contractors: "Contractor" };
+const GROUPS = ["employees", "security-leads", "managers", "operators", "service-desk", "contractors"];
+const UPLOAD_GROUPS = ["employees", "contractors", "service-desk", "security-leads", "managers", "operators"];
+const ROLE_NAMES = { employees: "User", "security-leads": "Security lead", managers: "Manager", operators: "SRE", contractors: "Contractor", "service-desk": "Service desk" };
 const PUBLISHERS = ["security-leads", "operators"];
 const docTitles = new Map();
 const SVG = "http://www.w3.org/2000/svg";
@@ -1008,6 +1049,97 @@ function waitedFor(iso) {
   return `${Math.round(seconds / 3600)} h`;
 }
 
+const DESK_STATUS = { OPEN: "Open", IN_PROGRESS: "In progress", RESOLVED: "Resolved" };
+const DESK_TONE = { OPEN: "warn", IN_PROGRESS: "", RESOLVED: "good" };
+let deskShow = "open";
+let deskTicket = null;
+
+function onDesk() { return identity().groups.split(",").includes("service-desk"); }
+
+function dueText(ticket) {
+  if (ticket.status === "RESOLVED") return el("span", {}, "resolved");
+  const due = new Date(ticket.due_at);
+  return ticket.overdue ? el("span", { class: "late" }, `overdue since ${DATE_TIME.format(due)}`) : el("span", {}, `due ${DATE_TIME.format(due)}`);
+}
+
+async function loadDesk() {
+  const page = document.querySelector('.page[data-page="desk"]');
+  if (!onDesk()) { page.dataset.off = "yes"; $("nav-desk").textContent = ""; deskTicket = null; pages.show(); return; }
+  delete page.dataset.off;
+  pages.show();
+  try {
+    const tickets = await api(`/desk/tickets?show=${deskShow}`);
+    const waiting = tickets.filter((ticket) => ticket.status === "OPEN").length;
+    if (deskShow === "open") $("nav-desk").textContent = waiting ? String(waiting) : "";
+    if (!tickets.length) { $("desk-queue").replaceChildren(el("div", { class: "empty" }, "No tickets here.")); return; }
+    $("desk-queue").replaceChildren(el("ul", { class: "desk-list" }, ...tickets.map((ticket) => {
+      const row = el("button", { type: "button", class: "desk-row", "aria-current": String(ticket.ticket_id === deskTicket) },
+        el("div", {}, el("div", { class: "ref" }, `${ticket.reference} · ${ticket.priority}`), el("div", { class: "title" }, ticket.title)),
+        el("span", { class: `chip ${DESK_TONE[ticket.status] || ""}` }, DESK_STATUS[ticket.status] || ticket.status),
+        el("div", { class: "sub" }, `${ticket.requester_id}${ticket.assignee_id ? ` · with ${ticket.assignee_id}` : ""} · `, dueText(ticket)));
+      row.addEventListener("click", () => openTicket(ticket.ticket_id));
+      return el("li", {}, row);
+    })));
+  } catch (error) {
+    $("desk-queue").replaceChildren(el("div", { class: "error" }, error.message));
+  }
+}
+
+function renderTicket(ticket) {
+  const box = $("desk-detail");
+  const problem = el("div", { class: "error", role: "alert" });
+  const reply = el("textarea", { id: "desk-reply", placeholder: "Write to the requester", "aria-label": "Reply to the requester" });
+  const act = (path, body) => async (event) => {
+    event.target.disabled = true;
+    problem.textContent = "";
+    try {
+      const updated = await api(path, { method: "POST", headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body()) : undefined });
+      renderTicket(updated);
+      loadDesk();
+    } catch (error) {
+      problem.textContent = error.message;
+      event.target.disabled = false;
+    }
+  };
+  const resolved = ticket.status === "RESOLVED";
+  const actions = el("div", { class: "actions" });
+  if (!resolved && ticket.assignee_id !== identity().user) {
+    const take = el("button", { class: "btn", type: "button" }, "Take it");
+    take.addEventListener("click", act(`/desk/tickets/${ticket.ticket_id}/assign`));
+    actions.append(take);
+  }
+  if (!resolved) {
+    const send = el("button", { class: "btn quiet", type: "button" }, "Reply");
+    send.addEventListener("click", act(`/desk/tickets/${ticket.ticket_id}/replies`, () => ({ text: reply.value, resolve: false })));
+    const close = el("button", { class: "btn", type: "button" }, "Reply and resolve");
+    close.addEventListener("click", act(`/desk/tickets/${ticket.ticket_id}/replies`, () => ({ text: reply.value, resolve: true })));
+    actions.append(send, close);
+  }
+  box.replaceChildren(
+    el("div", {}, el("div", { class: "ref" }, ticket.reference), el("h3", {}, ticket.title)),
+    el("div", {}, el("span", { class: `chip ${DESK_TONE[ticket.status] || ""}` }, DESK_STATUS[ticket.status] || ticket.status)),
+    el("div", { class: "facts" }, `From ${ticket.requester_id} · ${ticket.priority} priority · `, dueText(ticket), ticket.assignee_id ? ` · with ${ticket.assignee_id}` : ""),
+    el("div", { class: "description" }, ticket.description || ""),
+    ...ticket.comments.map((comment) => el("div", { class: "comment" }, el("b", {}, comment.author_id), " ", el("span", {}, minutesAgo(comment.created_at)), el("div", {}, comment.text))),
+    resolved ? "" : reply,
+    actions,
+    problem);
+}
+
+async function openTicket(ticketId) {
+  deskTicket = ticketId;
+  try { renderTicket(await api(`/desk/tickets/${ticketId}`)); } catch (error) { $("desk-detail").replaceChildren(el("div", { class: "error" }, error.message)); }
+  loadDesk();
+}
+
+for (const button of document.querySelectorAll("#desk-filter button")) {
+  button.addEventListener("click", () => {
+    deskShow = button.dataset.show;
+    for (const other of document.querySelectorAll("#desk-filter button")) other.setAttribute("aria-pressed", String(other === button));
+    loadDesk();
+  });
+}
+
 async function loadInbox() {
   const { groups } = identity();
   const approver = groups.includes("managers") || groups.includes("security-leads");
@@ -1144,6 +1276,8 @@ $("who").addEventListener("change", () => {
   loadDocs();
   loadInbox();
   loadRequests();
+  $("desk-detail").replaceChildren(el("div", { class: "empty" }, "Pick a ticket from the queue."));
+  loadDesk();
   resumePending();
 });
 const BOUNDARY = {
@@ -1177,9 +1311,10 @@ startAuth().then(() => {
   loadDocs();
   loadInbox();
   loadRequests();
+  loadDesk();
   resumePending();
   loadBoundary();
-  setInterval(() => { loadDocs(); loadInbox(); loadRequests(); }, 5000);
+  setInterval(() => { loadDocs(); loadInbox(); loadRequests(); loadDesk(); }, 5000);
   setInterval(loadBoundary, 30000);
 });
 </script>

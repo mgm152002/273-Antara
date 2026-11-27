@@ -16,6 +16,7 @@ ANSWER_SECONDS = 240
 PERSONAS = {
     "alice": "alice|employees",
     "bob": "bob|contractors",
+    "sam": "sam|service-desk,employees",
     "dave": "dave|security-leads,employees",
     "carol": "carol|managers,employees",
     "erin": "erin|operators,employees",
@@ -135,7 +136,7 @@ def first_view(journey: Journey) -> None:
             locked = page.locator("#acl label.locked").first.get_attribute("title") or ""
             journey.check("publish" in locked, f"{persona}: a locked group does not say why: {locked!r}")
         else:
-            journey.check(len(usable) == 5, f"{persona}: publisher may use only {usable}")
+            journey.check(len(usable) == 6, f"{persona}: publisher may use only {usable}")
         journey.check(page.get_by_text("Your incidents").count() == 0, f"{persona}: 'Your incidents' panel is back")
         page.locator('.side-nav a[data-page="documents"]').click()
         expect(page.locator("#docs")).to_be_visible()
@@ -319,6 +320,43 @@ def approval_scope(journey: Journey) -> None:
     journey.check("Jira admin console" in item.inner_text(), f"approver sees a different scope: {item.inner_text()}")
 
 
+def service_desk(journey: Journey) -> None:
+    alice = journey.open("alice")
+    keyword = f"Projector{uuid.uuid4().hex[:4]}"
+    made = alice.evaluate(
+        """async (keyword) => {
+          const headers = {'X-User-Id': 'alice', 'X-User-Groups': 'employees', 'content-type': 'application/json'};
+          const body = JSON.stringify({question: `Please create a ticket: the ${keyword} in room 4B shows no signal`});
+          const run = await (await fetch('/agent/runs', {method: 'POST', headers, body})).json();
+          for (let i = 0; i < 240; i++) {
+            const state = await (await fetch(`/agent/runs/${run.run_id}`, {headers})).json();
+            if (['COMPLETED', 'FAILED', 'DENIED'].includes(state.status)) return state;
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+          }
+          return null;
+        }""",
+        keyword,
+    )
+    if not journey.check(bool(made and made.get("tool_results")), f"no ticket was created: {made}"):
+        return
+    sam = journey.open("sam", "/#desk")
+    row = sam.locator(".desk-row", has_text=keyword)
+    expect(row).to_be_visible(timeout=20000)
+    journey.check("alice" in row.inner_text(), f"the queue does not name the requester: {row.inner_text()}")
+    journey.check(re.search(r"due|overdue", row.inner_text(), re.I) is not None, f"no SLA shown: {row.inner_text()}")
+    row.click()
+    detail = sam.locator("#desk-detail")
+    expect(detail).to_contain_text(keyword, timeout=10000)
+    detail.get_by_role("button", name="Take it").click()
+    expect(detail).to_contain_text("In progress", timeout=10000)
+    sam.fill("#desk-reply", "Swap to the HDMI cable on the left; I am on my way.")
+    detail.get_by_role("button", name="Reply and resolve").click()
+    expect(detail).to_contain_text("Resolved", timeout=10000)
+    expect(detail).to_contain_text("HDMI cable on the left", timeout=10000)
+    journey.check(sam.locator(".side-nav a[data-page='desk']").is_visible(), "the desk link is hidden from sam")
+    journey.check(not alice.locator(".side-nav a[data-page='desk']").is_visible(), "alice sees the desk link")
+
+
 def boundary_badge(journey: Journey) -> None:
     page = journey.open("alice")
     badge = page.locator(".side .seal-state")
@@ -403,6 +441,7 @@ JOURNEYS: dict[str, Callable[[Journey], None]] = {
     "switch-clears": switch_clears,
     "mobile": mobile,
     "boundary-badge": boundary_badge,
+    "service-desk": service_desk,
     "theme-modes": theme_modes,
     "browse-panel": browse_panel,
     "ops-console": ops_console,
