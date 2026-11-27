@@ -73,12 +73,16 @@ GENERIC_WORDS = frozenset(
     """
     )
 )
+LEADING_MARKER = re.compile(r"\s*\[(\d+)\]")
+NEXT_PASSAGE = re.compile(r"\[\d+\]\s+\S")
 HOLLOW = re.compile(r"\[\d+\]|[\s.,;:!?-]")
 DECLINE = re.compile(
     r"\b(context|passages?|documents?|sources?|provided (?:information|text))\b[^.]{0,40}"
     r"\b(does not|doesn't|do not|don't|did not)\s+(provide|mention|contain|include|say|specify|cover|address)\b"
     r"|\b(i|we)\s+(could not|couldn't|cannot|can't|was unable to)\s+(find|locate)\b"
-    r"|\bno information (about|on|regarding)\b",
+    r"|\bno information (about|on|regarding)\b"
+    r"|\bnot (specified|mentioned|provided|covered|stated|given) in the "
+    r"(given |provided )?(context|passages?|documents?)\b",
     re.IGNORECASE,
 )
 CITATION = re.compile(r"\[\d+\]")
@@ -168,7 +172,11 @@ def is_hollow(answer: str) -> bool:
 
 
 def lists_passages(answer: str) -> bool:
-    return answer.lstrip().startswith("[1]") and "[2]" in answer
+    opening = LEADING_MARKER.match(answer)
+    if opening is None:
+        return False
+    rest = answer[opening.end() :]
+    return int(opening.group(1)) > 1 or rest.lstrip().startswith("#") or bool(NEXT_PASSAGE.search(rest))
 
 
 def declines(answer: str) -> bool:

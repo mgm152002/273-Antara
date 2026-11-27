@@ -478,6 +478,14 @@ async def test_an_answer_that_lists_the_passages_is_asked_again_then_refused() -
     assert not services.lists_passages("VPN access needs MFA [1] and a sponsor [2].")
 
 
+def test_an_answer_that_lays_out_numbered_passages_is_a_listing() -> None:
+    assert services.lists_passages("[2] # VPN Access Policy - Service API keys rotate within 24 hours.")
+    assert services.lists_passages("[1] To raise a limit, open a ticket. [2] Raises above 20,000 need approval.")
+    assert services.lists_passages("[1] # Password and Authentication Policy  - Standard accounts: every 180 days")
+    assert not services.lists_passages("[1] The fraud engine blocks any score of 85 or higher [1].")
+    assert not services.lists_passages("Open a ticket with the API platform team [1].")
+
+
 def test_an_answer_that_says_the_sources_lack_it_is_a_refusal() -> None:
     assert services.declines(
         "The context does not provide information about an open vulnerability that is critical. Therefore, I could not"
@@ -485,6 +493,7 @@ def test_an_answer_that_says_the_sources_lack_it_is_a_refusal() -> None:
     assert services.declines("The passages don't mention the parking policy.")
     assert services.declines("I could not find any information about that in the provided documents.")
     assert services.declines("There is no information about cafeteria menus in the context [1].")
+    assert services.declines("The rotation period for signing keys is not specified in the given context.")
     assert not services.declines("Contractors do not get production access [1].")
     assert not services.declines("The policy does not allow Friday deploys [1].")
 
