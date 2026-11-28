@@ -220,8 +220,9 @@ def approval(journey: Journey, approve: bool) -> None:
     journey.check("alice" in card, f"inbox item does not name the requester: {card}")
     journey.check("quarterly report" in card, f"the approver cannot see the reason: {card}")
     journey.check(re.search(r"Waiting \d+ (s|min)", card) is not None, f"no waiting time: {card}")
-    journey.check(re.search(r"lasts \d+ days?", card) is not None, f"no access duration: {card}")
-    if approve:
+    journey.check(re.search(r"lasts \d+ (day|hour|minute)s?", card) is not None, f"no access duration: {card}")
+    picked = approve and item.locator("select.lease").count() > 0
+    if picked:
         item.locator("select.lease").select_option("7")
     else:
         item.locator("input.note").fill("Use the reporting replica instead")
@@ -230,9 +231,8 @@ def approval(journey: Journey, approve: bool) -> None:
     if approve:
         expect(bot.locator(".answer")).to_contain_text("granted", timeout=120000)
         journey.check("carol" in bot.locator(".answer").inner_text(), "approval does not say who approved it")
-        journey.check(
-            "7 days" in bot.locator(".answer").inner_text(), f"not granted for 7 days: {bot.inner_text()[:160]}"
-        )
+        granted = bot.locator(".answer").inner_text()
+        journey.check(not picked or "7 days" in granted, f"not granted for 7 days: {granted[:160]}")
         expect(bot.locator(".request-card")).to_contain_text("Active", timeout=30000)
         expect(request).to_contain_text("Active", timeout=30000)
         shown = request.inner_text()

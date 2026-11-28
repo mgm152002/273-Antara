@@ -194,7 +194,12 @@
   .request .detail span { color: var(--muted); }
   .request .when { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
   .request.closed .title { font-weight: 500; color: var(--muted); }
-  .msg.bot > .request-card { grid-column: 2; max-width: 520px; }
+  .msg.bot > .request-card { grid-column: 2; max-width: 520px;
+    --a2ui-card-background: var(--panel); --a2ui-card-border: 1px solid var(--line); --a2ui-card-border-radius: 8px;
+    --a2ui-card-box-shadow: none; --a2ui-card-margin: 0; --a2ui-card-padding: 10px 14px;
+    --a2ui-color-background: var(--panel); --a2ui-color-surface: var(--panel); --a2ui-color-border: var(--line);
+    --a2ui-color-primary: var(--accent); --a2ui-text-color-text: var(--ink); --a2ui-color-on-background: var(--ink);
+    --a2ui-text-caption-color: var(--muted); --a2ui-spacing-m: 4px; --a2ui-spacing-s: 2px; }
   .handoff { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
   .desk-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 1.1fr); gap: 16px; align-items: start; }
   @media (max-width: 1000px) { .desk-grid { grid-template-columns: minmax(0, 1fr); } }
@@ -1087,6 +1092,12 @@ for (const button of document.querySelectorAll(".show-filter button")) {
   });
 }
 
+function leaseText(seconds) {
+  const [size, unit] = seconds >= 86400 ? [86400, "day"] : seconds >= 3600 ? [3600, "hour"] : [60, "minute"];
+  const count = Math.max(1, Math.round(seconds / size));
+  return `${count} ${unit}${count === 1 ? "" : "s"}`;
+}
+
 function waitedFor(iso) {
   const seconds = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
   if (seconds < 60) return `${seconds} s`;
@@ -1203,7 +1214,7 @@ async function loadInbox() {
       const approve = el("button", { class: "btn" }, "Approve");
       const deny = el("button", { class: "btn deny" }, "Deny");
       const problem = el("div", { class: "error", role: "alert" });
-      const maxDays = item.lasts_seconds ? Math.max(1, Math.round(item.lasts_seconds / 86400)) : 0;
+      const maxDays = item.lasts_seconds >= 2 * 86400 ? Math.floor(item.lasts_seconds / 86400) : 0;
       const choices = [...new Set([1, 7, 14, 30, maxDays].filter((days) => days && days <= maxDays))].sort((a, b) => a - b);
       const length = el("select", { class: "lease", "aria-label": "Approve for" }, ...choices.map((days) => el("option", { value: String(days) }, `for ${days} day${days === 1 ? "" : "s"}`)));
       length.value = String(maxDays);
@@ -1227,10 +1238,9 @@ async function loadInbox() {
       deny.addEventListener("click", decide(false));
       const meta = el("div", { class: "meta" });
       if (item.escalated) meta.append(el("span", { class: "chip warn" }, "escalated"));
-      const days = item.lasts_seconds ? Math.round(item.lasts_seconds / 86400) : 0;
       const facts = [
         item.created_at ? `Waiting ${waitedFor(item.created_at)}` : "",
-        days ? `If approved, access lasts ${days} day${days === 1 ? "" : "s"} and is then removed automatically` : "",
+        item.lasts_seconds ? `If approved, access lasts ${leaseText(item.lasts_seconds)} and is then removed automatically` : "",
       ].filter(Boolean).join(" · ");
       return el("div", { class: "inbox-item" },
         el("div", { class: "who" }, `${item.requester_id} · ${item.role} access`),

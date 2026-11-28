@@ -18,6 +18,7 @@ case "$command" in
       ollama list | grep -q "^$model" || ollama pull "$model"
     done
     $COMPOSE "$@" up -d --build
+    scripts/migrate.sh lite
     printf 'waiting for the API'
     for _ in $(seq 1 60); do
       curl -fs "$URL/healthz" > /dev/null 2>&1 && break
