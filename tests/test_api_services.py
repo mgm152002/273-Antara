@@ -26,6 +26,12 @@ async def test_upload_stores_the_file_and_registers_the_document() -> None:
     assert unnamed.object_key.endswith("/document")
 
 
+async def test_a_decision_keeps_the_approver_s_note() -> None:
+    inbox = FakeInbox({"a1": ("run-1", "PENDING", False, "alice")})
+    await services.decide("a1", CAROL, False, inbox, "  Use the reporting replica instead.  ")
+    assert inbox.notes["a1"] == "Use the reporting replica instead."
+
+
 async def test_inbox_visibility_depends_on_role() -> None:
     inbox = FakeInbox({"a1": ("run-1", "PENDING", False, "alice"), "a2": ("run-2", "PENDING", True, "alice")})
     assert len(await services.approvals_for(CAROL, inbox)) == 2
@@ -266,7 +272,14 @@ async def test_my_requests_describe_each_access_request_by_where_it_stands() -> 
     assert (items["a-no"]["status"], items["a-no"]["open"]) == ("Denied by carol", False)
     assert (items["a-late"]["status"], items["a-late"]["open"]) == ("Expired: nobody decided in time", False)
     assert items["a-no"]["updated_at"] == earlier.isoformat()
+    assert items["a-no"]["note"] is None and items["a-PENDING"]["note"] is None
     assert items["a-PENDING"]["updated_at"] == (NOW - timedelta(hours=2)).isoformat()
+
+
+async def test_a_denied_request_shows_the_approver_s_note() -> None:
+    row = access("DENIED", decided_by="carol", decided_at=NOW, decision_note="Use the reporting replica")
+    item = (await services.requests_for(ALICE, RequestLog([], [row]), IncidentFeed(), NOW))[-1]
+    assert item["note"] == "Use the reporting replica"
 
 
 def ticket_row(

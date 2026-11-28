@@ -47,5 +47,6 @@ async def test_access_requests_come_with_the_grant_they_produced(db) -> None:
     granted = next(row for row in rows if row["system"] == "prod db")
     assert (granted["status"], granted["decided_by"], granted["reason"]) == ("GRANTED", "carol", "Q4")
     assert granted["expires_at"] > granted["decided_at"] and granted["revoked_at"] is None
+    assert granted["decision_note"] is None
     pending = next(row for row in rows if row["system"] == "jira")
     assert pending["expires_at"] is None and pending["escalated"] is False and pending["decided_at"] is None

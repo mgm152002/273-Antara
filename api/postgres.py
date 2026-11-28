@@ -122,10 +122,11 @@ class _DecisionWorkspace:
         ).fetchone()
         return None if row is None else (row[0], row[1], row[2], row[3])
 
-    async def record(self, approval_id: str, approver_id: str, approved: bool) -> None:
+    async def record(self, approval_id: str, approver_id: str, approved: bool, note: str) -> None:
         await self._conn.execute(
-            "UPDATE approvals SET status = %s, decided_by = %s, decided_at = now() WHERE approval_id::text = %s",
-            ("APPROVED" if approved else "DENIED", approver_id, approval_id),
+            "UPDATE approvals SET status = %s, decided_by = %s, decided_at = now(), decision_note = NULLIF(%s, '') "
+            "WHERE approval_id::text = %s",
+            ("APPROVED" if approved else "DENIED", approver_id, note, approval_id),
         )
 
 
@@ -255,7 +256,7 @@ class PostgresRequestLog:
             rows = await (
                 await conn.execute(
                     "SELECT a.approval_id::text, a.system, a.role, a.reason, a.status, a.escalated, a.decided_by, "
-                    "a.created_at, a.decided_at, g.expires_at, g.revoked_at FROM approvals a "
+                    "a.created_at, a.decided_at, g.expires_at, g.revoked_at, a.decision_note FROM approvals a "
                     "LEFT JOIN access_grants g ON g.run_id = a.run_id AND g.requester_id = a.requester_id "
                     "WHERE a.requester_id = %s ORDER BY a.created_at DESC LIMIT %s",
                     (requester_id, limit),
@@ -273,6 +274,7 @@ class PostgresRequestLog:
             "decided_at",
             "expires_at",
             "revoked_at",
+            "decision_note",
         )
         return [dict(zip(keys, row, strict=True)) for row in rows]
 

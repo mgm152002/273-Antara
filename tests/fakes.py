@@ -418,7 +418,8 @@ class _DecisionWorkspace:
     async def lock(self, approval_id: str) -> tuple[str, str, bool, str] | None:
         return self._inbox.rows.get(approval_id)
 
-    async def record(self, approval_id: str, approver_id: str, approved: bool) -> None:
+    async def record(self, approval_id: str, approver_id: str, approved: bool, note: str = "") -> None:
+        self._inbox.notes[approval_id] = note
         run_id, _, escalated, requester = self._inbox.rows[approval_id]
         self._inbox.rows[approval_id] = (run_id, "APPROVED" if approved else "DENIED", escalated, requester)
         self._inbox.decided_by[approval_id] = approver_id
@@ -428,6 +429,7 @@ class FakeInbox:
     def __init__(self, rows: dict[str, tuple[str, str, bool, str]] | None = None) -> None:
         self.rows = rows or {}
         self.decided_by: dict[str, str] = {}
+        self.notes: dict[str, str] = {}
         self.pending_queries: list[bool] = []
 
     async def pending(self, escalated_only: bool) -> list[dict[str, Any]]:

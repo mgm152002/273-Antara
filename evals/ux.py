@@ -220,17 +220,27 @@ def approval(journey: Journey, approve: bool) -> None:
     journey.check("quarterly report" in card, f"the approver cannot see the reason: {card}")
     journey.check(re.search(r"Waiting \d+ (s|min)", card) is not None, f"no waiting time: {card}")
     journey.check(re.search(r"lasts \d+ days?", card) is not None, f"no access duration: {card}")
+    if approve:
+        item.locator("select.lease").select_option("7")
+    else:
+        item.locator("input.note").fill("Use the reporting replica instead")
     item.get_by_role("button", name="Approve" if approve else "Deny").click()
     expect(item).to_have_count(0, timeout=20000)
     if approve:
         expect(bot.locator(".answer")).to_contain_text("granted", timeout=120000)
         journey.check("carol" in bot.locator(".answer").inner_text(), "approval does not say who approved it")
+        journey.check(
+            "7 days" in bot.locator(".answer").inner_text(), f"not granted for 7 days: {bot.inner_text()[:160]}"
+        )
         expect(request).to_contain_text("Active", timeout=30000)
         shown = request.inner_text()
         journey.check("until" in shown, f"active access does not say when it ends: {shown}")
     else:
         expect(bot.locator(".meta .chip", has_text="denied")).to_be_visible(timeout=120000)
         expect(request).to_contain_text("Denied by carol", timeout=30000)
+        journey.check(
+            "reporting replica" in request.inner_text(), f"the denial note is missing: {request.inner_text()}"
+        )
 
 
 def approve_roundtrip(journey: Journey) -> None:
