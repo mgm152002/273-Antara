@@ -57,6 +57,8 @@
 
   .page > .panel, .page > .health, .page > .grid { margin-bottom: 16px; }
   .incident .late { color: var(--warn); }
+  .tools a.unavailable { cursor: default; opacity: .6; }
+  .tools a.unavailable:hover { background: transparent; }
   .lookup { display: flex; gap: 8px; padding: 12px 16px; }
   .lookup input { flex: 1; min-width: 0; padding: 7px 10px; font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
   .lookup-result { padding: 0 16px 14px; font-size: 13px; display: grid; gap: 6px; }
@@ -463,10 +465,10 @@
       <section class="panel">
         <div class="panel-head"><h2>Observability</h2></div>
         <div class="tools">
-          <a href="/signoz/services" target="_blank" rel="noopener"><b>SigNoz</b><p>Services: latency, error rate, throughput</p><span class="arrow">↗</span></a>
-          <a href="/signoz/traces-explorer" target="_blank" rel="noopener"><b>Traces</b><p>Distributed traces in SigNoz</p><span class="arrow">↗</span></a>
-          <a href="/temporal/namespaces/default/workflows?query=WorkflowType%20!%3D%20%22ReconcilerWorkflow%22" target="_blank" rel="noopener"><b>Temporal</b><p>Workflow history (read-only)</p><span class="arrow">↗</span></a>
-          <a href="/signoz/metrics-explorer/summary" target="_blank" rel="noopener"><b>Metrics</b><p>Queue backlog, 429s, model latency in SigNoz</p><span class="arrow">↗</span></a>
+          <a href="/signoz/services" data-tool="signoz" data-path="/services" target="_blank" rel="noopener"><b>SigNoz</b><p>Services: latency, error rate, throughput</p><span class="arrow">↗</span></a>
+          <a href="/signoz/traces-explorer" data-tool="signoz" data-path="/traces-explorer" target="_blank" rel="noopener"><b>Traces</b><p>Distributed traces in SigNoz</p><span class="arrow">↗</span></a>
+          <a href="/temporal/namespaces/default/workflows?query=WorkflowType%20!%3D%20%22ReconcilerWorkflow%22" data-tool="temporal" data-path="/namespaces/default/workflows?query=WorkflowType%20!%3D%20%22ReconcilerWorkflow%22" target="_blank" rel="noopener"><b>Temporal</b><p>Workflow history (read-only)</p><span class="arrow">↗</span></a>
+          <a href="/signoz/metrics-explorer/summary" data-tool="signoz" data-path="/metrics-explorer/summary" target="_blank" rel="noopener"><b>Metrics</b><p>Queue backlog, 429s, model latency in SigNoz</p><span class="arrow">↗</span></a>
         </div>
       </section>
   </div>
@@ -532,6 +534,20 @@ function clock(date = new Date()) {
 }
 
 const QUIET_INCIDENT_MS = 30 * 60 * 1000;
+let toolLinks = { signoz: "/signoz", temporal: "/temporal" };
+
+function applyToolLinks(links) {
+  toolLinks = { ...toolLinks, ...links };
+  for (const link of document.querySelectorAll("a[data-tool]")) {
+    const base = toolLinks[link.dataset.tool];
+    if (base) { link.href = `${base}${link.dataset.path}`; continue; }
+    link.removeAttribute("href");
+    link.classList.add("unavailable");
+    link.setAttribute("aria-disabled", "true");
+    link.querySelector("p").textContent = "Not deployed in this environment";
+    link.querySelector(".arrow")?.remove();
+  }
+}
 
 function ago(date) {
   const seconds = Math.max(0, Math.round((Date.now() - date.getTime()) / 1000));
@@ -1286,6 +1302,7 @@ const whoMenu = antaraSession.menu($("who"));
 $("who").addEventListener("change", () => { forbidden = false; refresh(); });
 async function startAuth() {
   const config = await (await fetch("/auth/config")).json();
+  applyToolLinks(config.links || {});
   document.querySelector(".env").textContent = config.environment;
   const me = await antaraLogin.start(config);
   if (!me) return;
@@ -1321,7 +1338,7 @@ $("lookup").addEventListener("submit", async (event) => {
     ];
     box.replaceChildren(
       el("dl", {}, ...rows.flatMap(([name, value]) => [el("dt", {}, name), el("dd", {}, value)])),
-      el("a", { href: `/temporal/namespaces/default/workflows/${encodeURIComponent(run.run_id)}`, target: "_blank", rel: "noopener" }, "Workflow history in Temporal ↗"));
+      toolLinks.temporal ? el("a", { href: `${toolLinks.temporal}/namespaces/default/workflows/${encodeURIComponent(run.run_id)}`, target: "_blank", rel: "noopener" }, "Workflow history in Temporal ↗") : "");
   } catch (error) {
     box.replaceChildren(el("span", { class: "error" }, error.message));
   }

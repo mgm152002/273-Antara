@@ -1,4 +1,3 @@
-import asyncio
 import mimetypes
 import uuid
 from collections.abc import AsyncIterator
@@ -18,14 +17,15 @@ from pydantic import BaseModel, Field
 from temporalio.client import Client
 from temporalio.exceptions import WorkflowAlreadyStartedError
 
-from api import services
+from api import accounts, services
 from api.admission import BacklogGate, InflightLimit, LoadGate, Overloaded
-from api.auth import SESSION_COOKIE, current_user, issue_session, login, tool_access
+from api.auth import SESSION_COOKIE, current_user, issue_session, tool_access
 from api.metrics import PrometheusAdmissionMetrics
 from api.ops import services as ops_services
 from api.ops.adapters import PostgresOpsStore
 from api.ops.router import router as ops_router
 from api.postgres import (
+    PostgresAccountStore,
     PostgresApprovalInbox,
     PostgresDocumentCatalog,
     PostgresIncidentDesk,
@@ -166,14 +166,68 @@ async def shell_stylesheet() -> FileResponse:
 
 @app.get("/auth/config")
 async def auth_config() -> dict[str, object]:
-    users = sorted(settings.login_users) if settings.auth_mode == "password" else []
     return {
         "mode": settings.auth_mode,
         "issuer": settings.oidc_issuer,
         "client_id": settings.oidc_client_id,
-        "users": users,
+        "users": [],
         "environment": settings.environment_label,
+        "links": {"signoz": settings.signoz_ui_url, "temporal": settings.temporal_ui_url},
+        "roles": accounts.ROLES,
     }
+
+
+async def account_store() -> PostgresAccountStore:
+    return PostgresAccountStore(await pool())
+
+
+class AccountRequest(BaseModel):
+    username: str = Field(max_length=64)
+    password: str = Field(max_length=256)
+    groups: list[str] = Field(max_length=10)
+
+
+class AccountChange(BaseModel):
+    groups: list[str] | None = Field(default=None, max_length=10)
+    password: str | None = Field(default=None, max_length=256)
+    disabled: bool | None = None
+
+
+@app.get("/admin/accounts")
+async def list_accounts(
+    user: UserContext = Depends(current_user), store: PostgresAccountStore = Depends(account_store)
+) -> list[dict[str, object]]:
+    try:
+        return await accounts.list_accounts(user, store, settings.login_users)
+    except accounts.AccountError as error:
+        raise HTTPException(status_code=error.status, detail=str(error)) from error
+
+
+@app.post("/admin/accounts", status_code=201)
+async def create_account(
+    body: AccountRequest,
+    user: UserContext = Depends(current_user),
+    store: PostgresAccountStore = Depends(account_store),
+) -> dict[str, object]:
+    try:
+        return await accounts.create_account(
+            user, store, body.username, body.password, body.groups, settings.login_users
+        )
+    except accounts.AccountError as error:
+        raise HTTPException(status_code=error.status, detail=str(error)) from error
+
+
+@app.patch("/admin/accounts/{username}")
+async def change_account(
+    username: str,
+    body: AccountChange,
+    user: UserContext = Depends(current_user),
+    store: PostgresAccountStore = Depends(account_store),
+) -> dict[str, object]:
+    try:
+        return await accounts.update_account(user, store, username, body.groups, body.password, body.disabled)
+    except accounts.AccountError as error:
+        raise HTTPException(status_code=error.status, detail=str(error)) from error
 
 
 class LoginRequest(BaseModel):
@@ -182,8 +236,14 @@ class LoginRequest(BaseModel):
 
 
 @app.post("/auth/login")
-async def sign_in(body: LoginRequest, request: Request) -> JSONResponse:
-    user = await asyncio.to_thread(login, body.username, body.password)
+async def sign_in(
+    body: LoginRequest, request: Request, store: PostgresAccountStore = Depends(account_store)
+) -> JSONResponse:
+    user = (
+        await accounts.authenticate(store, body.username, body.password, settings.login_users)
+        if settings.auth_mode == "password"
+        else None
+    )
     if user is None:
         raise HTTPException(status_code=401, detail="Wrong username or password")
     response = JSONResponse({"user_id": user.user_id, "groups": user.groups})

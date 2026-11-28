@@ -1,8 +1,11 @@
 import argparse
+import json
+import os
 import re
 import sys
 import tempfile
 import time
+import urllib.request
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -25,6 +28,20 @@ OPS_PERSONAS = {"erin": "erin|operators", "carol": "carol|managers"}
 SYSTEM_PROMPT_START = "You are Antara, an internal IT and security helpdesk assistant"
 
 
+MODE = "headers"
+
+
+def password_for(persona: str) -> str:
+    variable = "ANTARA_ADMIN_PASSWORD" if persona == "admin" else "ANTARA_DEMO_PASSWORD"
+    return os.environ.get(variable, "")
+
+
+def sign_in(page: Page, username: str, password: str) -> None:
+    page.fill("#signin-user", username)
+    page.fill("#signin-password", password)
+    page.locator(".signin button[type=submit]").click()
+
+
 class Journey:
     def __init__(self, browser: Browser, base: str, shots: Path, name: str) -> None:
         self.browser = browser
@@ -36,14 +53,20 @@ class Journey:
         self.pages: list[Page] = []
         self.contexts: list[BrowserContext] = []
 
-    def open(self, persona: str, path: str = "/", width: int = 1400, height: int = 900) -> Page:
+    def open(self, persona: str | None, path: str = "/", width: int = 1400, height: int = 900) -> Page:
         context = self.browser.new_context(viewport={"width": width, "height": height})
-        ops = path.startswith("/ops")
-        cookie, value = ("antara_ops_user", OPS_PERSONAS[persona]) if ops else ("antara_user", PERSONAS[persona])
-        context.add_cookies([{"name": cookie, "value": quote(value), "url": self.base}])
+        if persona and MODE == "password":
+            signed = context.request.post(
+                f"{self.base}/auth/login", data={"username": persona, "password": password_for(persona)}
+            )
+            self.check(signed.ok, f"{persona} could not sign in: HTTP {signed.status}")
+        elif persona:
+            ops = path.startswith("/ops")
+            cookie, value = ("antara_ops_user", OPS_PERSONAS[persona]) if ops else ("antara_user", PERSONAS[persona])
+            context.add_cookies([{"name": cookie, "value": quote(value), "url": self.base}])
         page = context.new_page()
-        page.on("console", lambda message: self._console(persona, message))
-        page.on("pageerror", lambda error: self.console_errors.append(f"{persona}: uncaught {error}"))
+        page.on("console", lambda message: self._console(persona or "anonymous", message))
+        page.on("pageerror", lambda error: self.console_errors.append(f"{persona or 'anonymous'}: uncaught {error}"))
         page.on("dialog", lambda dialog: dialog.accept())
         page.goto(self.base + path)
         page.wait_for_load_state("networkidle")
@@ -306,9 +329,16 @@ def reload_restores(journey: Journey) -> None:
 def switch_clears(journey: Journey) -> None:
     page = journey.open("alice")
     ask_sample(page, "Year-end code freeze")
-    page.locator("#who").evaluate(
-        "(select) => { select.value = 'carol|managers,employees'; select.dispatchEvent(new Event('change')); }"
-    )
+    if MODE == "password":
+        page.locator("#logout").click()
+        expect(page.locator(".signin")).to_be_visible(timeout=10000)
+        sign_in(page, "carol", password_for("carol"))
+        expect(page.locator("#signed-in")).to_contain_text("carol", timeout=10000)
+        page.wait_for_timeout(1000)
+    else:
+        page.locator("#who").evaluate(
+            "(select) => { select.value = 'carol|managers,employees'; select.dispatchEvent(new Event('change')); }"
+        )
     journey.check(page.locator(".msg").count() == 0, "carol sees alice's conversation")
 
 
@@ -397,6 +427,83 @@ def get_a_person(journey: Journey) -> None:
     journey.check(actions == 0, "an action reply offers to get a person")
 
 
+def sign_in_page(journey: Journey) -> None:
+    if MODE != "password":
+        return
+    page = journey.open(None)
+    expect(page.locator(".signin")).to_be_visible(timeout=10000)
+    journey.check(not page.locator("#picker").is_visible(), "the persona picker is offered instead of a sign-in")
+    journey.check(page.locator("#signin-user").evaluate("e => e.tagName") == "INPUT", "the sign-in lists usernames")
+    sign_in(page, "alice", "not the password")
+    expect(page.locator(".signin .error")).to_contain_text("Wrong", timeout=10000)
+    sign_in(page, "alice", password_for("alice"))
+    expect(page.locator("#signed-in")).to_contain_text("alice · User", timeout=10000)
+    journey.check(not page.locator(".side-nav a[data-page='accounts']").is_visible(), "alice sees Accounts")
+    journey.check(not page.locator("#picker").is_visible(), "the persona picker is still shown after sign-in")
+
+
+def accounts_admin(journey: Journey) -> None:
+    if MODE != "password":
+        return
+    admin = journey.open("admin", "/#accounts")
+    name = f"priya{uuid.uuid4().hex[:5]}"
+    admin.fill("#new-username", name)
+    admin.fill("#new-password", "temporary-pass-1")
+    admin.locator("#new-roles label", has_text="Service desk").locator("input").check()
+    admin.locator("#new-account button[type=submit]").click()
+    row = admin.locator(f".account-row[data-username='{name}']")
+    expect(row).to_be_visible(timeout=10000)
+    journey.check(row.locator("input[value='service-desk']").is_checked(), "the new account lost its role")
+    person = journey.open(None)
+    sign_in(person, name, "temporary-pass-1")
+    expect(person.locator("#signed-in")).to_contain_text("Service desk", timeout=10000)
+    journey.check(person.locator(".side-nav a[data-page='desk']").is_visible(), "the service desk link is missing")
+    journey.check(not person.locator(".side-nav a[data-page='accounts']").is_visible(), "a non-admin sees Accounts")
+    row.get_by_role("button", name="Disable").click()
+    expect(admin.locator(f".account-row.disabled[data-username='{name}']")).to_be_visible(timeout=10000)
+    refused = person.context.request.post(
+        f"{journey.base}/auth/login", data={"username": name, "password": "temporary-pass-1"}
+    )
+    journey.check(refused.status == 401, f"a disabled account signed in: HTTP {refused.status}")
+    own = admin.locator(".account-row[data-username='admin']")
+    journey.check(own.locator("button").count() == 0, "the configuration admin can be edited from the page")
+
+
+def no_overflow(journey: Journey) -> None:
+    pages = {"erin": ["/", "/#requests", "/#documents", "/ops#overview", "/ops#observability", "/ops#incidents"]}
+    pages["sam"] = ["/#desk"]
+    pages["carol"] = ["/#approvals"]
+    if MODE == "password":
+        pages["admin"] = ["/#accounts"]
+    for width in (1280, 1000, 390):
+        for persona, paths in pages.items():
+            page = journey.open(persona, paths[0], width=width)
+            for path in paths:
+                page.goto(journey.base + path)
+                page.wait_for_timeout(700)
+                extra = page.evaluate(
+                    "() => document.documentElement.scrollWidth - document.documentElement.clientWidth"
+                )
+                journey.check(extra <= 1, f"{path} scrolls sideways by {extra}px at {width}px")
+            page.context.close()
+            journey.contexts.remove(page.context)
+            journey.pages.remove(page)
+
+
+def observability_links(journey: Journey) -> None:
+    page = journey.open("erin", "/ops#observability")
+    page.wait_for_timeout(1500)
+    for link in page.locator(".tools a[data-tool]").all():
+        href = link.get_attribute("href")
+        name = link.locator("b").inner_text()
+        if href is None:
+            journey.check("Not deployed" in link.inner_text(), f"{name} has no link and no explanation")
+            continue
+        url = href if href.startswith("http") else journey.base + href
+        status = page.context.request.get(url).status
+        journey.check(status < 400, f"{name} links to {url}, which answers HTTP {status}")
+
+
 def boundary_badge(journey: Journey) -> None:
     page = journey.open("alice")
     badge = page.locator(".side .seal-state")
@@ -482,6 +589,10 @@ JOURNEYS: dict[str, Callable[[Journey], None]] = {
     "mobile": mobile,
     "boundary-badge": boundary_badge,
     "service-desk": service_desk,
+    "sign-in": sign_in_page,
+    "accounts": accounts_admin,
+    "no-overflow": no_overflow,
+    "observability-links": observability_links,
     "get-a-person": get_a_person,
     "theme-modes": theme_modes,
     "browse-panel": browse_panel,
@@ -494,6 +605,9 @@ def main() -> None:
     parser.add_argument("--api", default="http://localhost:8000")
     parser.add_argument("--only", nargs="*")
     args = parser.parse_args()
+    global MODE
+    with urllib.request.urlopen(f"{args.api.rstrip('/')}/auth/config", timeout=10) as response:
+        MODE = json.load(response)["mode"]
     shots = RESULTS / f"ux-{datetime.now(UTC):%Y%m%dT%H%M%SZ}"
     shots.mkdir(parents=True, exist_ok=True)
     failed = 0

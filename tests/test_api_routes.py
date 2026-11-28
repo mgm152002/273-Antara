@@ -57,14 +57,22 @@ def temporal() -> Temporal:
     return Temporal()
 
 
+accounts_store = None
+
+
 @pytest.fixture
 async def client(temporal: Temporal):
+    global accounts_store
+    from tests.test_accounts import Store
+
+    accounts_store = Store()
     api_app.app.dependency_overrides = {
         api_app.catalog: lambda: FakeCatalog(dict(DOCUMENTS)),
         api_app.temporal: lambda: temporal,
         api_app.objects: lambda: FakeObjectStore(),
         api_app.admission: lambda: None,
         api_app.admit_ingest: lambda: None,
+        api_app.account_store: lambda: accounts_store,
     }
     transport = httpx.ASGITransport(app=api_app.app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as http:
@@ -187,7 +195,7 @@ async def test_the_shared_layout_stylesheet_is_served(client: httpx.AsyncClient)
     assert response.status_code == 200 and response.headers["content-type"].startswith("text/css")
 
 
-async def test_auth_config_names_the_environment_and_lists_users_only_in_password_mode(
+async def test_auth_config_names_the_environment_and_never_lists_who_can_sign_in(
     client: httpx.AsyncClient, monkeypatch
 ) -> None:
     from common.config import settings
@@ -197,8 +205,12 @@ async def test_auth_config_names_the_environment_and_lists_users_only_in_passwor
     monkeypatch.setattr(settings, "environment_label", "aws · k3s")
     monkeypatch.setattr(settings, "auth_mode", "password")
     monkeypatch.setattr(settings, "login_users", {"erin": {}, "alice": {}})
+    monkeypatch.setattr(settings, "temporal_ui_url", "http://localhost:8243")
+    monkeypatch.setattr(settings, "signoz_ui_url", "")
     config = (await client.get("/auth/config")).json()
-    assert config["environment"] == "aws · k3s" and config["users"] == ["alice", "erin"]
+    assert config["environment"] == "aws · k3s" and config["users"] == []
+    assert config["links"] == {"signoz": "", "temporal": "http://localhost:8243"}
+    assert config["roles"]["admins"] == "Admin" and config["roles"]["service-desk"] == "Service desk"
 
 
 async def test_the_document_list_marks_what_each_user_may_delete(client: httpx.AsyncClient) -> None:
@@ -358,3 +370,36 @@ async def test_a_request_card_is_served_only_to_the_asker_and_only_for_requests(
     [message] = (await client.get("/agent/runs/agent-ask/surface", headers=DAVE)).json()
     texts = [c.get("text") for c in message["createSurface"]["components"]]
     assert "Read access to prod db" in texts and "Waiting on a manager" in texts
+
+
+async def test_an_admin_creates_an_account_that_can_then_sign_in(client: httpx.AsyncClient, password_mode) -> None:
+    from common.config import settings
+    from common.passwords import hash_password
+
+    settings.login_users["root"] = {"groups": ["admins"], "password": hash_password("root-pw", iterations=1000)}
+    body = {"username": "sam", "password": "service desk pw", "groups": ["service-desk", "employees"]}
+    assert (await client.post("/admin/accounts", json=body)).status_code == 401
+    await client.post("/auth/login", json={"username": "alice", "password": "alice-pw"})
+    assert (await client.post("/admin/accounts", json=body)).status_code == 403
+    assert (await client.get("/admin/accounts")).status_code == 403
+    await client.post("/auth/login", json={"username": "root", "password": "root-pw"})
+    made = await client.post("/admin/accounts", json=body)
+    assert made.status_code == 201 and made.json()["groups"] == ["employees", "service-desk"]
+    assert (await client.post("/admin/accounts", json=body)).status_code == 409
+    weak = {**body, "username": "weak", "password": "short"}
+    assert (await client.post("/admin/accounts", json=weak)).status_code == 422
+    names = [row["username"] for row in (await client.get("/admin/accounts")).json()]
+    assert "sam" in names and "root" in names
+    changed = await client.patch("/admin/accounts/sam", json={"groups": ["managers"]})
+    assert changed.status_code == 200 and changed.json()["groups"] == ["managers"]
+    assert (await client.patch("/admin/accounts/nobody", json={"disabled": True})).status_code == 404
+    signed_in = await client.post("/auth/login", json={"username": "sam", "password": "service desk pw"})
+    assert signed_in.status_code == 200 and signed_in.json()["groups"] == ["managers"]
+    await client.post("/auth/login", json={"username": "root", "password": "root-pw"})
+    await client.patch("/admin/accounts/sam", json={"disabled": True})
+    refused = await client.post("/auth/login", json={"username": "sam", "password": "service desk pw"})
+    assert refused.status_code == 401
+
+
+async def test_sign_in_is_off_outside_password_mode(client: httpx.AsyncClient) -> None:
+    assert (await client.post("/auth/login", json={"username": "alice", "password": "alice-pw"})).status_code == 401

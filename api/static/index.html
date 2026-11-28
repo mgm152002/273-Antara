@@ -200,6 +200,19 @@
     --a2ui-color-background: var(--panel); --a2ui-color-surface: var(--panel); --a2ui-color-border: var(--line);
     --a2ui-color-primary: var(--accent); --a2ui-text-color-text: var(--ink); --a2ui-color-on-background: var(--ink);
     --a2ui-text-caption-color: var(--muted); --a2ui-spacing-m: 4px; --a2ui-spacing-s: 2px; }
+  .account-form { display: grid; gap: 8px; }
+  .account-form .form-title { margin: 0 0 4px; font-size: 14px; }
+  .account-form label[for] { font-size: 12.5px; color: var(--muted); }
+  .account-form input:not([type=checkbox]) { width: 100%; box-sizing: border-box; padding: 7px 10px; font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  .account-form fieldset, .account-row fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; min-width: 0; }
+  .account-form fieldset label, .account-row fieldset label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+  .account-row { padding: 12px 16px; border-bottom: 1px solid var(--hair); display: grid; gap: 8px; }
+  .account-row:last-child { border-bottom: 0; }
+  .account-row .who { font-weight: 600; }
+  .account-row .why { font-size: 12px; color: var(--muted); }
+  .account-row .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .account-row input[type=password] { padding: 5px 8px; font: inherit; font-size: 12.5px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  .account-row.disabled .who { color: var(--muted); text-decoration: line-through; }
   .handoff { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
   .desk-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 1.1fr); gap: 16px; align-items: start; }
   @media (max-width: 1000px) { .desk-grid { grid-template-columns: minmax(0, 1fr); } }
@@ -259,6 +272,7 @@
     <a href="/#assistant" data-page="assistant">Assistant</a>
     <a href="/#requests" data-page="requests">My requests<span class="count" id="nav-requests"></span></a>
     <a href="/#desk" data-page="desk" data-needs="service-desk" hidden>Service desk<span class="count alert" id="nav-desk"></span></a>
+    <a href="/#accounts" data-page="accounts" data-needs="admins" hidden>Accounts</a>
     <a href="/#documents" data-page="documents">Documents<span class="count" id="nav-docs"></span></a>
     <a href="/#approvals" data-page="approvals" id="nav-approvals" hidden>Approvals<span class="count alert" id="nav-inbox"></span></a>
     <span class="group" data-needs="operators" hidden>Operations</span>
@@ -447,6 +461,27 @@
       </section>
     </div>
   </div>
+  <div class="page" data-page="accounts" data-off="yes" hidden>
+    <div class="page-head"><div><h1>Accounts</h1><p>Who can sign in and which roles they carry. Roles decide which documents a person can read and which pages they see; a change applies at their next sign-in.</p></div></div>
+    <div class="docs-grid">
+      <section class="panel">
+        <div class="panel-head"><h2>Accounts</h2><span class="count" id="account-count"></span></div>
+        <div id="accounts"></div>
+      </section>
+      <section class="panel">
+        <form id="new-account" class="upload account-form" autocomplete="off">
+          <h2 class="form-title">New account</h2>
+          <label for="new-username">Username</label>
+          <input id="new-username" required maxlength="32" pattern="[a-z][a-z0-9._\-]{1,31}" placeholder="lowercase, e.g. priya">
+          <label for="new-password">Temporary password</label>
+          <input id="new-password" type="password" required minlength="10" autocomplete="new-password" placeholder="at least 10 characters">
+          <fieldset id="new-roles"><legend class="label">Roles</legend></fieldset>
+          <div><button class="btn" type="submit">Create account</button></div>
+          <div id="account-error" class="error" role="alert"></div>
+        </form>
+      </section>
+    </div>
+  </div>
   <div class="page" data-page="approvals" hidden>
     <div class="page-head"><div><h1>Approvals</h1><p>Access requests waiting for a decision. A request nobody decides within 2 minutes escalates to a security lead.</p></div></div>
     <section class="panel" id="inbox-section">
@@ -465,7 +500,7 @@ const conversation = [];
 const STRONG_MATCH = 0.6;
 const GROUPS = ["employees", "security-leads", "managers", "operators", "service-desk", "contractors"];
 const UPLOAD_GROUPS = ["employees", "contractors", "service-desk", "security-leads", "managers", "operators"];
-const ROLE_NAMES = { employees: "User", "security-leads": "Security lead", managers: "Manager", operators: "SRE", contractors: "Contractor", "service-desk": "Service desk" };
+const ROLE_NAMES = { employees: "User", "security-leads": "Security lead", managers: "Manager", operators: "SRE", contractors: "Contractor", "service-desk": "Service desk", admins: "Admin" };
 const PUBLISHERS = ["security-leads", "operators"];
 const docTitles = new Map();
 const SVG = "http://www.w3.org/2000/svg";
@@ -526,10 +561,10 @@ async function startAuth() {
   auth.issuer = config.issuer;
   auth.clientId = config.client_id;
   if (auth.mode === "password") {
-    const me = await antaraLogin.start(config);
     $("picker").hidden = true;
+    const me = await antaraLogin.start(config);
     $("account").hidden = false;
-    $("signed-in").textContent = `${me.user_id} · ${me.groups.join(", ")}`;
+    $("signed-in").textContent = `${me.user_id} · ${me.groups.map((group) => ROLE_NAMES[group] || group).join(", ")}`;
     $("logout").addEventListener("click", () => antaraLogin.signOut());
     return;
   }
@@ -1196,6 +1231,74 @@ for (const button of document.querySelectorAll("#desk-filter button")) {
   });
 }
 
+function roleBoxes(fieldset, chosen) {
+  fieldset.querySelectorAll("label").forEach((label) => label.remove());
+  for (const [group, name] of Object.entries(ROLE_NAMES)) {
+    const box = el("input", { type: "checkbox", value: group });
+    box.checked = chosen.includes(group);
+    fieldset.append(el("label", {}, box, name));
+  }
+}
+
+function pickedRoles(fieldset) {
+  return [...fieldset.querySelectorAll("input:checked")].map((box) => box.value);
+}
+
+async function loadAccounts() {
+  const page = document.querySelector('.page[data-page="accounts"]');
+  const admin = identity().groups.split(",").includes("admins");
+  if (admin) delete page.dataset.off; else page.dataset.off = "yes";
+  pages.show();
+  if (!admin) return;
+  if (!$("new-roles").querySelector("label")) roleBoxes($("new-roles"), ["employees"]);
+  try {
+    const rows = await api("/admin/accounts");
+    $("account-count").textContent = String(rows.length);
+    $("accounts").replaceChildren(...rows.map((row) => {
+      const roles = el("fieldset", {}, el("legend", { class: "label" }, "Roles"));
+      roleBoxes(roles, row.groups);
+      const problem = el("div", { class: "error", role: "alert" });
+      const header = el("div", {}, el("span", { class: "who" }, row.username),
+        el("div", { class: "why" }, row.source === "configuration"
+          ? `${row.groups.map((group) => ROLE_NAMES[group] || group).join(", ")} · set in the deployment configuration`
+          : `${row.disabled ? "Disabled · " : ""}created by ${row.created_by}${row.created_at ? ` on ${DATE_TIME.format(new Date(row.created_at))}` : ""}`));
+      const item = el("div", { class: `account-row${row.disabled ? " disabled" : ""}`, "data-username": row.username }, header);
+      if (row.source === "configuration") return item;
+      const save = el("button", { class: "btn", type: "button" }, "Save roles");
+      const reset = el("input", { type: "password", placeholder: "New password", "aria-label": `New password for ${row.username}`, autocomplete: "new-password" });
+      const setPassword = el("button", { class: "btn quiet", type: "button" }, "Set password");
+      const toggle = el("button", { class: `btn ${row.disabled ? "quiet" : "deny"}`, type: "button" }, row.disabled ? "Enable" : "Disable");
+      const change = (body) => async () => {
+        problem.textContent = "";
+        try {
+          await api(`/admin/accounts/${encodeURIComponent(row.username)}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body()) });
+          loadAccounts();
+        } catch (error) { problem.textContent = error.message; }
+      };
+      save.addEventListener("click", change(() => ({ groups: pickedRoles(roles) })));
+      setPassword.addEventListener("click", change(() => ({ password: reset.value })));
+      toggle.addEventListener("click", change(() => ({ disabled: !row.disabled })));
+      item.append(roles, el("div", { class: "actions" }, save, reset, setPassword, toggle), problem);
+      return item;
+    }));
+  } catch (error) {
+    $("accounts").replaceChildren(el("div", { class: "error" }, error.message));
+  }
+}
+
+$("new-account").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  $("account-error").textContent = "";
+  try {
+    await api("/admin/accounts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
+      username: $("new-username").value, password: $("new-password").value, groups: pickedRoles($("new-roles")),
+    }) });
+    $("new-account").reset();
+    roleBoxes($("new-roles"), ["employees"]);
+    loadAccounts();
+  } catch (error) { $("account-error").textContent = error.message; }
+});
+
 async function loadInbox() {
   const { groups } = identity();
   const approver = groups.includes("managers") || groups.includes("security-leads");
@@ -1376,6 +1479,7 @@ startAuth().then(() => {
   loadInbox();
   loadRequests();
   loadDesk();
+  loadAccounts();
   resumePending();
   loadBoundary();
   setInterval(() => { loadDocs(); loadInbox(); loadRequests(); loadDesk(); }, 5000);
