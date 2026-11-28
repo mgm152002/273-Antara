@@ -201,6 +201,20 @@
     --a2ui-color-primary: var(--accent); --a2ui-text-color-text: var(--ink); --a2ui-color-on-background: var(--ink);
     --a2ui-text-caption-color: var(--muted); --a2ui-spacing-m: 4px; --a2ui-spacing-s: 2px; }
   .account-form { display: grid; gap: 8px; }
+  .account-form textarea, .thread textarea { width: 100%; box-sizing: border-box; min-height: 64px; padding: 7px 10px; font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; resize: vertical; }
+  .account-form select, .desk-fields select { width: max-content; padding: 6px 8px; font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  .new-ticket { border-bottom: 1px solid var(--hair); }
+  .request .open-thread { grid-column: 1 / -1; justify-self: start; }
+  .thread { grid-column: 1 / -1; display: grid; gap: 8px; padding: 8px 0 0; }
+  .thread .comment { font-size: 13px; padding: 6px 0; border-top: 1px solid var(--hair); overflow-wrap: anywhere; }
+  .thread .comment span { color: var(--muted); font-size: 12px; }
+  .desk-fields { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .doc-edit { grid-column: 1 / -1; display: grid; gap: 8px; padding: 6px 0 2px; }
+  .doc-edit fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; min-width: 0; }
+  .doc-edit fieldset label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+  .doc-edit .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .doc-edit input[type=file] { font-size: 12.5px; max-width: 100%; }
+  .doclist .edit-doc { font-size: 12px; padding: 2px 8px; }
   .account-form .form-title { margin: 0 0 4px; font-size: 14px; }
   .account-form label[for] { font-size: 12.5px; color: var(--muted); }
   .account-form input:not([type=checkbox]) { width: 100%; box-sizing: border-box; padding: 7px 10px; font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
@@ -438,6 +452,19 @@
           <button type="button" data-show="open" aria-pressed="false">Open</button>
         </div>
       </div>
+      <details class="upload new-ticket" id="new-ticket-box">
+        <summary>New ticket</summary>
+        <form id="new-ticket" class="account-form">
+          <label for="ticket-title">What is wrong?</label>
+          <input id="ticket-title" required maxlength="120" placeholder="e.g. Docking station on desk 7C shows no monitors">
+          <label for="ticket-description">Details</label>
+          <textarea id="ticket-description" required maxlength="4000" placeholder="Since when, what you tried, where you are"></textarea>
+          <label for="ticket-priority">Priority</label>
+          <select id="ticket-priority"><option value="low">low</option><option value="medium" selected>medium</option><option value="high">high</option></select>
+          <div><button class="btn" type="submit">Open ticket</button></div>
+          <div id="ticket-error" class="error" role="alert"></div>
+        </form>
+      </details>
       <div id="requests"></div>
       <div id="requests-error" class="error"></div>
     </section>
@@ -1031,8 +1058,9 @@ $("upload").addEventListener("submit", async (event) => {
   }
 });
 
-async function loadDocs() {
+async function loadDocs(auto = false) {
   const box = $("docs");
+  if (auto && openDocs.size) return;
   try {
     const docs = await api("/documents");
     for (const doc of docs) docTitles.set(doc.document_id, doc.title);
@@ -1054,16 +1082,60 @@ async function loadDocs() {
       const stage = { UPLOADED: "uploaded · extracting next", PROCESSING: "indexing", FAILED: "failed", DELETING: "deleting" }[doc.status] || doc.status.toLowerCase();
       const side = el("span", { class: "row-actions" });
       if (doc.status !== "READY") side.append(el("span", { class: `chip ${kind}` }, stage));
+      if (doc.can_delete) {
+        const edit = el("button", { class: "btn quiet edit-doc", type: "button" }, openDocs.has(doc.document_id) ? "Close" : "Edit");
+        edit.addEventListener("click", () => { if (openDocs.has(doc.document_id)) openDocs.delete(doc.document_id); else openDocs.add(doc.document_id); loadDocs(); });
+        side.append(edit);
+      }
       side.append(remove);
       list.append(el("li", {},
         el("span", { class: "title" }, readable(doc.title)),
         side,
+        openDocs.has(doc.document_id) ? docEditor(doc) : "",
         el("span", { class: "groups" }, [audience(doc.groups || []), `v${doc.version_number}`, `added ${DATE_TIME.format(new Date(doc.created_at))}`, doc.owner_id ? `by ${doc.owner_id}` : ""].filter(Boolean).join(" · "))));
     }
     box.replaceChildren(list);
   } catch (error) {
     box.replaceChildren(el("div", { class: "error" }, error.message));
   }
+}
+
+const openDocs = new Set();
+
+function docEditor(doc) {
+  const mine = identity().groups.split(",");
+  const publisher = mine.some((group) => PUBLISHERS.includes(group));
+  const roles = el("fieldset", {}, el("legend", { class: "label" }, "Visible to"), ...UPLOAD_GROUPS.map((group) => {
+    const box = el("input", { type: "checkbox", value: group });
+    box.checked = (doc.groups || []).includes(group);
+    box.disabled = !publisher && !mine.includes(group);
+    return el("label", {}, box, ROLE_NAMES[group]);
+  }));
+  const problem = el("div", { class: "error", role: "alert" });
+  const save = el("button", { class: "btn", type: "button" }, "Save audience");
+  save.addEventListener("click", async () => {
+    problem.textContent = "";
+    try {
+      const groups = [...roles.querySelectorAll("input:checked")].map((box) => box.value);
+      await api(`/documents/${doc.document_id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ groups }) });
+      openDocs.delete(doc.document_id);
+      loadDocs();
+    } catch (error) { problem.textContent = error.message; }
+  });
+  const file = el("input", { type: "file", accept: ".pdf,.txt,.md", "aria-label": `New version of ${readable(doc.title)}` });
+  const upload = el("button", { class: "btn quiet", type: "button" }, "Upload new version");
+  upload.addEventListener("click", async () => {
+    problem.textContent = "";
+    if (!file.files.length) { problem.textContent = "Choose a file first"; return; }
+    const form = new FormData();
+    form.append("file", file.files[0]);
+    try {
+      await api(`/documents/${doc.document_id}/versions`, { method: "POST", body: form });
+      openDocs.delete(doc.document_id);
+      loadDocs();
+    } catch (error) { problem.textContent = error.message; }
+  });
+  return el("div", { class: "doc-edit" }, roles, el("div", { class: "actions" }, save), el("div", { class: "actions" }, file, upload), problem);
 }
 
 const ACRONYMS = { vpn: "VPN", api: "API", ai: "AI", hr: "HR", mfa: "MFA", sso: "SSO", wifi: "Wi-Fi", sev: "SEV", ux: "UX", faq: "FAQ" };
@@ -1093,16 +1165,54 @@ function requestRow(item) {
   const label = { incident: "Latest update: ", access: "Your reason: ", ticket: "Latest reply: " }[item.kind] || "";
   const when = [item.kind === "ticket" ? item.id : null, item.updated_at ? `updated ${minutesAgo(item.updated_at)}` : null,
     item.expires_at ? `until ${DATE_TIME.format(new Date(item.expires_at))}` : null].filter(Boolean).join(" · ");
-  return el("li", { class: `request${item.open ? "" : " closed"}` },
+  const row = el("li", { class: `request${item.open ? "" : " closed"}`, "data-id": item.id },
     el("div", {}, el("div", { class: "kind" }, KIND_NAMES[item.kind] || item.kind), el("div", { class: "title" }, item.title)),
     el("span", { class: `chip state ${requestTone(item)}` }, item.status),
     item.detail ? el("div", { class: "detail" }, el("span", {}, label), item.detail) : "",
     item.note ? el("div", { class: "detail" }, el("span", {}, "Approver's note: "), item.note) : "",
     when ? el("div", { class: "when" }, when) : "");
+  if (item.kind === "ticket" && item.ticket_id) {
+    const toggle = el("button", { class: "btn quiet open-thread", type: "button" }, openThreads.has(item.ticket_id) ? "Hide conversation" : "Conversation");
+    toggle.addEventListener("click", () => {
+      if (openThreads.has(item.ticket_id)) openThreads.delete(item.ticket_id); else openThreads.add(item.ticket_id);
+      loadRequests();
+    });
+    row.append(toggle);
+    if (openThreads.has(item.ticket_id)) row.append(threadBox(item.ticket_id));
+  }
+  return row;
+}
+
+const openThreads = new Set();
+const threadDrafts = new Map();
+
+function threadBox(ticketId) {
+  const box = el("div", { class: "thread" }, el("div", { class: "empty" }, "Loading…"));
+  api(`/me/tickets/${ticketId}`).then((ticket) => {
+    const reply = el("textarea", { placeholder: "Write to the service desk", "aria-label": "Reply to the service desk" });
+    reply.value = threadDrafts.get(ticketId) || "";
+    reply.addEventListener("input", () => threadDrafts.set(ticketId, reply.value));
+    const send = el("button", { class: "btn", type: "button" }, ticket.status === "RESOLVED" ? "Reply and reopen" : "Send reply");
+    const problem = el("div", { class: "error", role: "alert" });
+    send.addEventListener("click", async () => {
+      problem.textContent = "";
+      try {
+        await api(`/me/tickets/${ticketId}/replies`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: reply.value }) });
+        threadDrafts.delete(ticketId);
+        loadRequests();
+      } catch (error) { problem.textContent = error.message; }
+    });
+    box.replaceChildren(
+      el("div", { class: "comment" }, el("span", {}, "You wrote"), el("div", {}, ticket.description || "")),
+      ...ticket.comments.map((comment) => el("div", { class: "comment" }, el("span", {}, `${comment.author_id} · ${minutesAgo(comment.created_at)}`), el("div", {}, comment.text))),
+      reply, el("div", {}, send), problem);
+  }).catch((error) => box.replaceChildren(el("div", { class: "error" }, error.message)));
+  return box;
 }
 
 async function loadRequests() {
   const box = $("requests");
+  if (box.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA") return;
   try {
     const items = await api("/me/requests");
     const open = items.filter((item) => item.open).length;
@@ -1118,6 +1228,21 @@ async function loadRequests() {
     $("requests-error").textContent = error.message;
   }
 }
+
+$("new-ticket").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  $("ticket-error").textContent = "";
+  try {
+    const made = await api("/me/tickets", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
+      title: $("ticket-title").value, description: $("ticket-description").value, priority: $("ticket-priority").value,
+    }) });
+    $("new-ticket").reset();
+    $("new-ticket-box").open = false;
+    $("ticket-error").textContent = "";
+    openThreads.add(made.ticket_id);
+    loadRequests();
+  } catch (error) { $("ticket-error").textContent = error.message; }
+});
 
 for (const button of document.querySelectorAll(".show-filter button")) {
   button.addEventListener("click", () => {
@@ -1180,11 +1305,11 @@ function renderTicket(ticket) {
   const box = $("desk-detail");
   const problem = el("div", { class: "error", role: "alert" });
   const reply = el("textarea", { id: "desk-reply", placeholder: "Write to the requester", "aria-label": "Reply to the requester" });
-  const act = (path, body) => async (event) => {
+  const act = (path, body, method = "POST") => async (event) => {
     event.target.disabled = true;
     problem.textContent = "";
     try {
-      const updated = await api(path, { method: "POST", headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body()) : undefined });
+      const updated = await api(path, { method, headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body()) : undefined });
       renderTicket(updated);
       loadDesk();
     } catch (error) {
@@ -1199,6 +1324,16 @@ function renderTicket(ticket) {
     take.addEventListener("click", act(`/desk/tickets/${ticket.ticket_id}/assign`));
     actions.append(take);
   }
+  const priority = el("select", { id: "desk-priority", "aria-label": "Priority" }, ...["low", "medium", "high"].map((level) => el("option", { value: level }, level)));
+  priority.value = ticket.priority;
+  const setPriority = el("button", { class: "btn quiet", type: "button" }, "Change priority");
+  setPriority.addEventListener("click", act(`/desk/tickets/${ticket.ticket_id}`, () => ({ priority: priority.value }), "PATCH"));
+  const fields = el("div", { class: "desk-fields" }, priority, setPriority);
+  if (resolved) {
+    const reopen = el("button", { class: "btn quiet", type: "button" }, "Reopen");
+    reopen.addEventListener("click", act(`/desk/tickets/${ticket.ticket_id}`, () => ({ reopen: true }), "PATCH"));
+    fields.append(reopen);
+  }
   if (!resolved) {
     const send = el("button", { class: "btn quiet", type: "button" }, "Reply");
     send.addEventListener("click", act(`/desk/tickets/${ticket.ticket_id}/replies`, () => ({ text: reply.value, resolve: false })));
@@ -1212,6 +1347,7 @@ function renderTicket(ticket) {
     el("div", { class: "facts" }, `From ${ticket.requester_id} · ${ticket.priority} priority · `, dueText(ticket), ticket.assignee_id ? ` · with ${ticket.assignee_id}` : ""),
     el("div", { class: "description" }, ticket.description || ""),
     ...ticket.comments.map((comment) => el("div", { class: "comment" }, el("b", {}, comment.author_id), " ", el("span", {}, minutesAgo(comment.created_at)), el("div", {}, comment.text))),
+    fields,
     resolved ? "" : reply,
     actions,
     problem);
@@ -1482,7 +1618,7 @@ startAuth().then(() => {
   loadAccounts();
   resumePending();
   loadBoundary();
-  setInterval(() => { loadDocs(); loadInbox(); loadRequests(); loadDesk(); }, 5000);
+  setInterval(() => { loadDocs(true); loadInbox(); loadRequests(); loadDesk(); }, 5000);
   setInterval(loadBoundary, 30000);
 });
 </script>

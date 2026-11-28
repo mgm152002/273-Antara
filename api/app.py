@@ -328,6 +328,52 @@ async def get_document(
         raise HTTPException(status_code=404, detail=str(error)) from error
 
 
+class AudienceChange(BaseModel):
+    groups: list[str] = Field(min_length=1, max_length=10)
+
+
+@app.post(
+    "/documents/{document_id}/versions", status_code=202, dependencies=[Depends(admission), Depends(admit_ingest)]
+)
+async def upload_version(
+    document_id: str,
+    file: UploadFile,
+    user: UserContext = Depends(current_user),
+    client: Client = Depends(temporal),
+    documents: PostgresDocumentCatalog = Depends(catalog),
+    store: S3ObjectStore = Depends(objects),
+) -> dict[str, str]:
+    try:
+        request = await services.register_version(
+            user, document_id, file.filename, file.content_type, await file.read(), store, documents
+        )
+    except services.TooLargeError as error:
+        raise HTTPException(status_code=413, detail=str(error)) from error
+    except services.NotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except services.ForbiddenError as error:
+        raise HTTPException(status_code=403, detail=str(error)) from error
+    workflow_id = ingest_workflow_id(request.version_id)
+    await client.start_workflow(Workflows.INGEST, request, id=workflow_id, task_queue=INGEST_CPU)
+    return {"document_id": document_id, "version_id": request.version_id, "workflow_id": workflow_id}
+
+
+@app.patch("/documents/{document_id}")
+async def change_audience(
+    document_id: str,
+    body: AudienceChange,
+    user: UserContext = Depends(current_user),
+    documents: PostgresDocumentCatalog = Depends(catalog),
+) -> dict[str, object]:
+    try:
+        await services.change_audience(user, document_id, body.groups, documents)
+    except services.NotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except services.ForbiddenError as error:
+        raise HTTPException(status_code=403, detail=str(error)) from error
+    return {"document_id": document_id, "groups": body.groups}
+
+
 @app.delete("/documents/{document_id}", status_code=202)
 async def delete_document(
     document_id: str,
@@ -483,6 +529,69 @@ async def hand_off(
         raise HTTPException(status_code=503, detail=str(error), headers={"Retry-After": "5"}) from error
     try:
         return await services.hand_off(user, run_id, state, body.question, desk)
+    except DESK_ERRORS as error:
+        raise desk_error(error) from error
+
+
+class NewTicket(BaseModel):
+    title: str = Field(max_length=200)
+    description: str = Field(max_length=4000)
+    priority: str = "medium"
+
+
+class TicketReply(BaseModel):
+    text: str = Field(max_length=4000)
+
+
+class TicketChange(BaseModel):
+    priority: str | None = None
+    reopen: bool = False
+
+
+@app.post("/me/tickets", status_code=201)
+async def open_ticket(
+    body: NewTicket, user: UserContext = Depends(current_user), desk: PostgresTicketDesk = Depends(ticket_desk)
+) -> dict[str, str]:
+    try:
+        return await services.open_ticket(user, desk, body.title, body.description, body.priority)
+    except DESK_ERRORS as error:
+        raise desk_error(error) from error
+
+
+@app.get("/me/tickets/{ticket_id}")
+async def my_ticket(
+    ticket_id: str, user: UserContext = Depends(current_user), desk: PostgresTicketDesk = Depends(ticket_desk)
+) -> dict[str, object]:
+    try:
+        return await services.my_ticket(user, desk, ticket_id, datetime.now(UTC))
+    except DESK_ERRORS as error:
+        raise desk_error(error) from error
+
+
+@app.post("/me/tickets/{ticket_id}/replies")
+async def reply_to_my_ticket(
+    ticket_id: str,
+    body: TicketReply,
+    user: UserContext = Depends(current_user),
+    desk: PostgresTicketDesk = Depends(ticket_desk),
+) -> dict[str, object]:
+    try:
+        await services.requester_reply(user, desk, ticket_id, body.text)
+        return await services.my_ticket(user, desk, ticket_id, datetime.now(UTC))
+    except DESK_ERRORS as error:
+        raise desk_error(error) from error
+
+
+@app.patch("/desk/tickets/{ticket_id}")
+async def change_ticket(
+    ticket_id: str,
+    body: TicketChange,
+    user: UserContext = Depends(current_user),
+    desk: PostgresTicketDesk = Depends(ticket_desk),
+) -> dict[str, object]:
+    try:
+        await services.change_ticket(user, desk, ticket_id, body.priority, body.reopen)
+        return await services.desk_ticket(user, desk, ticket_id, datetime.now(UTC))
     except DESK_ERRORS as error:
         raise desk_error(error) from error
 

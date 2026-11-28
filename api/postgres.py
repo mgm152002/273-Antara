@@ -5,6 +5,7 @@ from typing import Any
 from psycopg import AsyncConnection
 from psycopg_pool import AsyncConnectionPool
 
+from common.db import vector_literal
 from common.models import VersionStatus
 
 
@@ -68,6 +69,34 @@ class PostgresDocumentCatalog:
             }
             for row in rows
         ]
+
+    async def add_version(self, document_id: str, version_id: str, object_key: str, content_type: str) -> int:
+        async with self._pool.connection() as conn, conn.transaction():
+            await conn.execute("SELECT 1 FROM documents WHERE document_id::text = %s FOR UPDATE", (document_id,))
+            row = await (
+                await conn.execute(
+                    "INSERT INTO document_versions "
+                    "(version_id, document_id, version_number, status, object_key, content_type) "
+                    "SELECT %s, %s, COALESCE(max(version_number), 0) + 1, %s, %s, %s FROM document_versions "
+                    "WHERE document_id = %s RETURNING version_number",
+                    (version_id, document_id, VersionStatus.UPLOADED, object_key, content_type, document_id),
+                )
+            ).fetchone()
+        return row[0]
+
+    async def set_groups(self, document_id: str, groups: list[str]) -> None:
+        async with self._pool.connection() as conn, conn.transaction():
+            await conn.execute("DELETE FROM document_acl WHERE document_id = %s", (document_id,))
+            async with conn.cursor() as cursor:
+                await cursor.executemany(
+                    "INSERT INTO document_acl (document_id, group_name) VALUES (%s, %s)",
+                    [(document_id, group) for group in groups],
+                )
+            await conn.execute(
+                "DELETE FROM answer_cache WHERE version_ids && "
+                "ARRAY(SELECT version_id FROM document_versions WHERE document_id = %s)",
+                (document_id,),
+            )
 
     async def count_in_flight(self) -> int:
         async with self._pool.connection() as conn:
@@ -205,6 +234,25 @@ class PostgresIncidentDesk:
             )
             await conn.execute(
                 "UPDATE incidents SET status = %s, updated_at = now() WHERE incident_id = %s", (status, incident_id)
+            )
+
+    async def open(self, title: str, system: str | None, embedding: list[float]) -> str:
+        async with self._pool.connection() as conn:
+            row = await (
+                await conn.execute(
+                    "INSERT INTO incidents (title, embedding, system) VALUES (%s, %s::vector, %s) "
+                    "RETURNING incident_id::text",
+                    (title, vector_literal(embedding), system),
+                )
+            ).fetchone()
+        return row[0]
+
+    async def edit(self, incident_id: str, title: str, system: str | None, embedding: list[float] | None) -> None:
+        async with self._pool.connection() as conn:
+            await conn.execute(
+                "UPDATE incidents SET title = %s, system = %s, updated_at = now(), "
+                "embedding = COALESCE(%s::vector, embedding) WHERE incident_id::text = %s",
+                (title, system, vector_literal(embedding) if embedding else None, incident_id),
             )
 
     async def reported_by(self, reporter_id: str, limit: int) -> list[dict[str, Any]]:
@@ -348,6 +396,25 @@ class PostgresTicketDesk:
             await conn.execute(
                 "UPDATE tickets SET updated_at = now(), status = COALESCE(%s, status) WHERE ticket_id::text = %s",
                 (status, ticket_id),
+            )
+
+    async def open(self, requester_id: str, title: str, description: str, priority: str) -> str:
+        async with self._pool.connection() as conn:
+            row = await (
+                await conn.execute(
+                    "INSERT INTO tickets (title, description, priority, requester_id) VALUES (%s, %s, %s, %s) "
+                    "RETURNING ticket_id::text",
+                    (title, description, priority, requester_id),
+                )
+            ).fetchone()
+        return row[0]
+
+    async def set_fields(self, ticket_id: str, priority: str | None, status: str | None) -> None:
+        async with self._pool.connection() as conn:
+            await conn.execute(
+                "UPDATE tickets SET priority = COALESCE(%s, priority), status = COALESCE(%s, status), "
+                "updated_at = now() WHERE ticket_id::text = %s",
+                (priority, status, ticket_id),
             )
 
     async def handoff(self, run_id: str, requester_id: str, title: str, description: str, priority: str) -> str:

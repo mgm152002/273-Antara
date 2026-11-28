@@ -57,6 +57,11 @@
 
   .page > .panel, .page > .health, .page > .grid { margin-bottom: 16px; }
   .incident .late { color: var(--warn); }
+  .new-incident { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--hair); }
+  .new-incident input { flex: 1 1 240px; min-width: 0; padding: 7px 10px; font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  .new-incident select, .incident-edit select { padding: 6px 8px; font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  .incident-edit { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+  .incident-edit input { flex: 1 1 220px; min-width: 0; padding: 6px 8px; font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
   .tools a.unavailable { cursor: default; opacity: .6; }
   .tools a.unavailable:hover { background: transparent; }
   .lookup { display: flex; gap: 8px; padding: 12px 16px; }
@@ -447,7 +452,13 @@
   <div class="page" data-page="incidents" hidden>
     <div class="page-head"><div><h1>Incidents</h1><p>Outages reported through the helpdesk. Reports about the same system are merged; post an update and every new reporter sees it.</p></div></div>
     <section class="panel">
-        <div class="panel-head"><h2>Open incidents</h2><small>Click one to update or resolve it</small></div>
+        <div class="panel-head"><h2>Open incidents</h2><small>Click one to update, rename or resolve it</small></div>
+        <form id="new-incident" class="new-incident">
+          <input id="incident-new-title" required minlength="5" maxlength="200" placeholder="Open an incident, e.g. VPN gateway down in Austin" aria-label="Incident title">
+          <select id="incident-new-system" aria-label="Affected system"><option value="">other</option></select>
+          <button class="btn" type="submit">Open incident</button>
+          <span id="incident-new-error" class="error" role="alert"></span>
+        </form>
         <div id="incidents"></div>
       </section>
     <dialog id="incident-dialog" aria-labelledby="incident-title"></dialog>
@@ -518,9 +529,9 @@ function headers(extra = {}) {
   return { "X-User-Id": user, "X-User-Groups": groups, ...extra };
 }
 
-async function call(path, body) {
+async function call(path, body, method) {
   const response = await fetch(path, {
-    method: body === undefined ? "GET" : "POST",
+    method: method || (body === undefined ? "GET" : "POST"),
     headers: headers(body === undefined ? {} : { "content-type": "application/json" }),
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -1199,6 +1210,19 @@ function incidentView(incident) {
     : el("p", { class: "muted" }, "No updates yet. Everyone who reports this from now on gets your latest update in their answer.");
   const body = el("div", { class: "dialog-body" }, el("h4", {}, "Reports"), reports, el("h4", {}, "Updates to reporters"), updates);
   if (resolved) return [head, body, el("div", { class: "dialog-done" }, "This incident is resolved. A new report about this system opens a new incident.")];
+  const rename = el("input", { id: "incident-edit-title", value: incident.title, maxlength: "200", "aria-label": "Incident title" });
+  const system = systemSelect("incident-edit-system", incident.system || "");
+  const saveEdit = el("button", { class: "btn quiet", type: "button" }, "Save title and system");
+  const editProblem = el("span", { class: "error", role: "alert" });
+  saveEdit.addEventListener("click", async () => {
+    editProblem.textContent = "";
+    try {
+      const updated = await call(`/ops/incidents/${incident.incident_id}`, { title: rename.value, system: system.value || null }, "PATCH");
+      $("incident-dialog").replaceChildren(...incidentView(updated));
+      refresh();
+    } catch (error) { editProblem.textContent = error.message; }
+  });
+  head.querySelector("div").append(el("div", { class: "incident-edit" }, rename, system, saveEdit, editProblem));
   const text = el("textarea", { id: "incident-text", maxlength: "1000", placeholder: "For example: Engineers are restarting the VPN gateway. Next update in 15 minutes." });
   const problem = el("span", { class: "error", role: "alert" });
   const post = el("button", { class: "btn", type: "button" }, "Post update");
@@ -1222,6 +1246,33 @@ function incidentView(incident) {
     text, el("div", { class: "row" }, problem, post, resolve));
   return [head, body, form];
 }
+
+let incidentSystems = [];
+
+function systemSelect(id, chosen) {
+  const select = el("select", { id, "aria-label": "Affected system" }, el("option", { value: "" }, "other"),
+    ...incidentSystems.map((name) => el("option", { value: name }, name)));
+  select.value = chosen;
+  return select;
+}
+
+async function loadIncidentSystems() {
+  try {
+    incidentSystems = await call("/ops/incident-systems");
+    $("incident-new-system").replaceWith(systemSelect("incident-new-system", ""));
+  } catch (_) {}
+}
+
+$("new-incident").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  $("incident-new-error").textContent = "";
+  try {
+    const made = await call("/ops/incidents", { title: $("incident-new-title").value, system: $("incident-new-system").value || null });
+    $("new-incident").reset();
+    refresh();
+    openIncident(made.incident_id);
+  } catch (error) { $("incident-new-error").textContent = error.message; }
+});
 
 async function openIncident(incidentId) {
   const dialog = $("incident-dialog");
@@ -1303,6 +1354,7 @@ $("who").addEventListener("change", () => { forbidden = false; refresh(); });
 async function startAuth() {
   const config = await (await fetch("/auth/config")).json();
   applyToolLinks(config.links || {});
+  loadIncidentSystems();
   document.querySelector(".env").textContent = config.environment;
   const me = await antaraLogin.start(config);
   if (!me) return;

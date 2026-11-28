@@ -324,6 +324,7 @@ async def test_my_requests_include_tickets_and_incidents_open_ones_first_newest_
     ]
     ticket = items[1]
     assert (ticket["id"], ticket["title"], ticket["status"]) == ("TKT-1a2b3c4d", "Dock", "Waiting on the service desk")
+    assert ticket["ticket_id"] == "1a2b3c4d-0000"
     assert (items[2]["status"], items[2]["detail"]) == ("Resolved", "Replaced the mouse")
     assert items[0]["status"] == "Open" and items[0]["title"] == "VPN is down"
     assert log.asked == [("tickets", "alice", services.MY_REQUESTS), ("access", "alice", services.MY_REQUESTS)]
@@ -390,6 +391,13 @@ class Desk:
     async def handoff(self, run_id: str, requester_id: str, title: str, description: str, priority: str) -> str:
         self.handoffs.append((run_id, requester_id, title, description, priority))
         return "1a2b3c4d-0000-0000-0000-000000000000"
+
+    async def open(self, requester_id: str, title: str, description: str, priority: str) -> str:
+        self.opened = (requester_id, title, description, priority)
+        return "5e6f7a8b-0000-0000-0000-000000000000"
+
+    async def set_fields(self, ticket_id: str, priority: str | None, status: str | None) -> None:
+        self.fields = (ticket_id, priority, status)
 
 
 def desk_row(ticket_id: str, priority: str, age: timedelta, status: str = "OPEN") -> dict[str, object]:
@@ -497,3 +505,78 @@ async def test_only_the_person_who_asked_can_hand_off_an_answer() -> None:
     state = AgentRunState(status="COMPLETED", answer="x", requester_id="dave")
     with pytest.raises(services.NotFoundError):
         await services.hand_off(ALICE, "run-1", state, "help", Desk())
+
+
+async def test_anyone_can_open_a_ticket_with_a_title_description_and_valid_priority() -> None:
+    desk = Desk()
+    made = await services.open_ticket(ALICE, desk, "  Dock  ", "  No monitors since Monday  ", "high")
+    assert made == {"ticket_id": "5e6f7a8b-0000-0000-0000-000000000000", "reference": "TKT-5e6f7a8b"}
+    assert desk.opened == ("alice", "Dock", "No monitors since Monday", "high")
+    for title, description, priority in (
+        ("", "x", "low"),
+        ("x" * 121, "x", "low"),
+        ("Dock", "", "low"),
+        ("Dock", "x", "urgent"),
+    ):
+        with pytest.raises(services.InvalidQuestionError):
+            await services.open_ticket(ALICE, desk, title, description, priority)
+
+
+async def test_a_requester_reads_and_replies_to_only_their_own_ticket_and_a_reply_reopens_it() -> None:
+    hour = timedelta(hours=1)
+    desk = Desk([desk_row("t1", "medium", hour, "RESOLVED"), {**desk_row("t2", "low", hour), "requester_id": "bob"}])
+    desk.rows["t1"]["assignee_id"] = "sam"
+    assert (await services.my_ticket(ALICE, desk, "t1", NOW))["reference"] == "TKT-t1"
+    with pytest.raises(services.NotFoundError):
+        await services.my_ticket(ALICE, desk, "t2", NOW)
+    with pytest.raises(services.NotFoundError):
+        await services.requester_reply(ALICE, desk, "t2", "hello")
+    await services.requester_reply(ALICE, desk, "t1", " It broke again ")
+    assert desk.comments[-1] == ("t1", "alice", "It broke again", "IN_PROGRESS")
+    desk.rows["t1"].update(status="OPEN")
+    await services.requester_reply(ALICE, desk, "t1", "Any news?")
+    assert desk.comments[-1] == ("t1", "alice", "Any news?", None)
+
+
+async def test_the_desk_changes_priority_and_reopens_only_resolved_tickets() -> None:
+    hour = timedelta(hours=1)
+    desk = Desk([desk_row("t1", "medium", hour, "RESOLVED"), desk_row("t2", "low", hour)])
+    await services.change_ticket(SAM, desk, "t1", None, reopen=True)
+    assert desk.fields == ("t1", None, "OPEN")
+    await services.change_ticket(SAM, desk, "t2", "high", reopen=False)
+    assert desk.fields == ("t2", "high", None)
+    with pytest.raises(services.ConflictError):
+        await services.change_ticket(SAM, desk, "t2", None, reopen=True)
+    with pytest.raises(services.InvalidQuestionError):
+        await services.change_ticket(SAM, desk, "t2", "urgent", reopen=False)
+    with pytest.raises(services.ForbiddenError):
+        await services.change_ticket(ALICE, desk, "t2", "high", reopen=False)
+
+
+async def test_owners_and_publishers_upload_a_new_version_and_change_who_can_read() -> None:
+    documents = {
+        "d1": {"document_id": "d1", "title": "vpn.md", "owner_id": "alice", "groups": ["employees"], "deleted": False}
+    }
+    catalog, objects = FakeCatalog(dict(documents)), FakeObjectStore()
+    request = await services.register_version(ALICE, "d1", "vpn.md", None, b"v2", objects, catalog)
+    assert (
+        request.document_id == "d1"
+        and request.object_key.endswith("/vpn.md")
+        and objects.objects[request.object_key] == b"v2"
+    )
+    assert (
+        request.content_type == services.DEFAULT_CONTENT_TYPE
+        and catalog.uploads[-1]["version_id"] == request.version_id
+    )
+    await services.change_audience(DAVE, "d1", ["employees", "contractors"], catalog)
+    assert catalog.documents["d1"]["groups"] == ["employees", "contractors"]
+    with pytest.raises(services.ForbiddenError):
+        await services.change_audience(CAROL, "d1", ["employees"], catalog)
+    with pytest.raises(services.ForbiddenError):
+        await services.change_audience(ALICE, "d1", ["security-leads"], catalog)
+    with pytest.raises(services.NotFoundError):
+        await services.register_version(ALICE, "missing", "x.md", None, b"x", objects, catalog)
+    with pytest.raises(services.TooLargeError):
+        await services.register_version(
+            ALICE, "d1", "x.md", None, b"x" * (services.MAX_UPLOAD_BYTES + 1), objects, catalog
+        )
