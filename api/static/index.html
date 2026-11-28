@@ -175,6 +175,8 @@
   .inbox-item .why { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
   .inbox-item .what { font-size: 13px; margin-top: 2px; }
   .inbox-item .reason { margin: 8px 0 4px; padding: 6px 10px; border-left: 3px solid var(--line); background: var(--bg); font-size: 13px; overflow-wrap: anywhere; }
+  .inbox-item .note { width: 100%; box-sizing: border-box; margin-top: 8px; padding: 6px 10px; font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  .inbox-item .lease { font: inherit; font-size: 12.5px; padding: 4px 6px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
   .inbox-item .reason.missing { color: var(--muted); font-style: italic; }
   .actions { display: flex; gap: 8px; margin-top: 10px; }
   .btn { border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); border-radius: 6px; padding: 5px 12px; cursor: pointer; font-size: 12.5px; font-weight: 600; }
@@ -1041,6 +1043,7 @@ function requestRow(item) {
     el("div", {}, el("div", { class: "kind" }, KIND_NAMES[item.kind] || item.kind), el("div", { class: "title" }, item.title)),
     el("span", { class: `chip state ${requestTone(item)}` }, item.status),
     item.detail ? el("div", { class: "detail" }, el("span", {}, label), item.detail) : "",
+    item.note ? el("div", { class: "detail" }, el("span", {}, "Approver's note: "), item.note) : "",
     when ? el("div", { class: "when" }, when) : "");
 }
 
@@ -1186,12 +1189,19 @@ async function loadInbox() {
       const approve = el("button", { class: "btn" }, "Approve");
       const deny = el("button", { class: "btn deny" }, "Deny");
       const problem = el("div", { class: "error", role: "alert" });
+      const maxDays = item.lasts_seconds ? Math.max(1, Math.round(item.lasts_seconds / 86400)) : 0;
+      const choices = [...new Set([1, 7, 14, 30, maxDays].filter((days) => days && days <= maxDays))].sort((a, b) => a - b);
+      const length = el("select", { class: "lease", "aria-label": "Approve for" }, ...choices.map((days) => el("option", { value: String(days) }, `for ${days} day${days === 1 ? "" : "s"}`)));
+      length.value = String(maxDays);
+      const note = el("input", { class: "note", type: "text", maxlength: "500", placeholder: "Note to the requester (say why if you deny)", "aria-label": "Note to the requester" });
       const decide = (approved) => async () => {
         approve.disabled = deny.disabled = true;
         problem.textContent = "";
         try {
+          const choice = { approved, comment: note.value.trim() };
+          if (approved && maxDays) choice.days = Number(length.value);
           await api(`/approvals/${item.approval_id}/decision`, {
-            method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ approved }),
+            method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(choice),
           });
           loadInbox();
         } catch (error) {
@@ -1214,7 +1224,8 @@ async function loadInbox() {
         item.reason ? el("blockquote", { class: "reason" }, item.reason) : el("div", { class: "reason missing" }, "No reason given"),
         facts ? el("div", { class: "why" }, facts) : "",
         meta,
-        el("div", { class: "actions" }, approve, deny),
+        note,
+        el("div", { class: "actions" }, approve, maxDays ? length : "", deny),
         problem);
     }));
   } catch (error) {

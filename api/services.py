@@ -206,7 +206,9 @@ async def approvals_for(
     return [{**item, "lasts_seconds": lease_seconds.get(str(item["role"]), shortest)} for item in items]
 
 
-async def decide(approval_id: str, user: UserContext, approved: bool, inbox: ApprovalInbox) -> DecisionOutcome:
+async def decide(
+    approval_id: str, user: UserContext, approved: bool, inbox: ApprovalInbox, note: str = ""
+) -> DecisionOutcome:
     async with inbox.begin() as workspace:
         row = await workspace.lock(approval_id)
         if row is None:
@@ -218,7 +220,7 @@ async def decide(approval_id: str, user: UserContext, approved: bool, inbox: App
             raise ForbiddenError("You cannot approve your own request")
         if not can_decide(user, escalated):
             raise ForbiddenError("You cannot decide this approval")
-        await workspace.record(approval_id, user.user_id, approved)
+        await workspace.record(approval_id, user.user_id, approved, note.strip())
     return DecisionOutcome(approval_id=approval_id, run_id=run_id, approved=approved)
 
 
@@ -253,6 +255,7 @@ def _access_item(row: dict[str, Any], now: datetime) -> dict[str, Any]:
         "status": status,
         "open": still_open,
         "detail": row.get("reason") or None,
+        "note": row.get("decision_note") or None,
         "updated_at": (row.get("decided_at") or row["created_at"]).isoformat(),
         "expires_at": expires.isoformat() if expires and status == "Active" else None,
     }

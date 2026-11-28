@@ -101,3 +101,14 @@ def test_a_ticket_reference_in_the_message_fills_the_ticket_id() -> None:
     found = prepare_arguments(spec, {}, "What is the status of ticket TKT-1a2b3c4d?")
     assert found == ({"ticket_id": "TKT-1a2b3c4d"}, [])
     assert prepare_arguments(spec, {}, "status of my ticket please") == ({}, ["ticket_id"])
+
+
+def test_an_approver_can_shorten_access_but_never_extend_it() -> None:
+    from agent.tools import granted_lease
+
+    policy = {"read": 30 * 86400, "write": 7 * 86400}
+    assert granted_lease(policy, "read", None) == 30 * 86400
+    assert granted_lease(policy, "read", 7 * 86400) == 7 * 86400
+    assert granted_lease(policy, "write", 30 * 86400) == 7 * 86400
+    assert granted_lease(policy, "admin", None) == 7 * 86400
+    assert granted_lease(policy, "read", 0) == 30 * 86400

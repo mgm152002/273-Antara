@@ -116,5 +116,10 @@ async def test_approval_inbox_lists_and_records_decisions(db) -> None:
     async with inbox.begin() as workspace:
         assert await workspace.lock(approval_id) == ("run-9", "PENDING", True, "alice")
         assert await workspace.lock("missing") is None
-        await workspace.record(approval_id, "dave", True)
+        await workspace.record(approval_id, "dave", True, "Read only, please")
     assert await inbox.pending(escalated_only=False) == []
+    async with db.connection() as conn:
+        note = await (
+            await conn.execute("SELECT decision_note FROM approvals WHERE approval_id::text = %s", (approval_id,))
+        ).fetchone()
+    assert note == ("Read only, please",)

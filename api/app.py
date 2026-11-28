@@ -103,7 +103,8 @@ class AskRequest(BaseModel):
 
 class ApprovalRequest(BaseModel):
     approved: bool
-    comment: str = ""
+    comment: str = Field(default="", max_length=500)
+    days: int | None = Field(default=None, ge=1, le=90)
 
 
 def temporal() -> Client:
@@ -472,14 +473,17 @@ async def decide(
     approvals: PostgresApprovalInbox = Depends(inbox),
 ) -> dict[str, str]:
     try:
-        outcome = await services.decide(approval_id, user, body.approved, approvals)
+        outcome = await services.decide(approval_id, user, body.approved, approvals, body.comment)
     except services.NotFoundError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
     except services.ConflictError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     except services.ForbiddenError as error:
         raise HTTPException(status_code=403, detail=str(error)) from error
-    decision = ApprovalDecision(approved=body.approved, approver_id=user.user_id, comment=body.comment)
+    lease = body.days * 86400 if body.approved and body.days else None
+    decision = ApprovalDecision(
+        approved=body.approved, approver_id=user.user_id, comment=body.comment, lease_seconds=lease
+    )
     await client.get_workflow_handle(outcome.run_id).signal(Signals.APPROVAL, decision)
     return {
         "approval_id": approval_id,

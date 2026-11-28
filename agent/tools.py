@@ -79,9 +79,14 @@ async def _get_ticket_status(workspace: ToolWorkspace, request: ToolRequest) -> 
     return {"found": True, **ticket}
 
 
+def granted_lease(policy: dict[str, int], role: str, requested: int | None) -> int:
+    allowed = policy.get(role, min(policy.values()))
+    return min(allowed, requested) if requested and requested > 0 else allowed
+
+
 async def _request_access(workspace: ToolWorkspace, request: ToolRequest) -> dict[str, Any]:
     args = request.call.arguments
-    lease = workspace.lease_seconds.get(args["role"], min(workspace.lease_seconds.values()))
+    lease = granted_lease(workspace.lease_seconds, args["role"], args.get("lease_seconds"))
     grant_id = await workspace.grants.grant(request.run_id, request.user.user_id, args["system"], args["role"], lease)
     return {
         "grant_id": grant_id,
