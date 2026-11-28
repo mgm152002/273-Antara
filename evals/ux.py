@@ -204,6 +204,7 @@ def approval(journey: Journey, approve: bool) -> None:
     except AssertionError:
         journey.check(False, f"request was not held for approval: {bot.locator('.answer').inner_text()[:160]}")
         return
+    expect(bot.locator(".request-card")).to_contain_text("Waiting on a manager", timeout=20000)
     mine = journey.page_for(alice, "/#requests")
     request = mine.locator(".request", has_text=keyword)
     expect(request).to_contain_text("Waiting on a manager", timeout=20000)
@@ -232,6 +233,7 @@ def approval(journey: Journey, approve: bool) -> None:
         journey.check(
             "7 days" in bot.locator(".answer").inner_text(), f"not granted for 7 days: {bot.inner_text()[:160]}"
         )
+        expect(bot.locator(".request-card")).to_contain_text("Active", timeout=30000)
         expect(request).to_contain_text("Active", timeout=30000)
         shown = request.inner_text()
         journey.check("until" in shown, f"active access does not say when it ends: {shown}")

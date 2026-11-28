@@ -34,6 +34,7 @@ from api.postgres import (
 )
 from api.runs import RunNotFoundError, RunUnavailableError, read_run_state
 from api.signoz import SignozClient, SignozTraces
+from api.surfaces import find_request, request_surface
 from common import storage
 from common.config import settings
 from common.db import pool
@@ -82,6 +83,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Antara API", lifespan=lifespan)
 app.mount("/metrics", make_asgi_app())
 app.mount("/fonts", StaticFiles(directory=STATIC_DIR / "fonts"), name="fonts")
+app.mount("/a2ui", StaticFiles(directory=STATIC_DIR / "a2ui"), name="a2ui")
 app.include_router(ops_router)
 FastAPIInstrumentor.instrument_app(app, excluded_urls="healthz,metrics")
 
@@ -381,6 +383,28 @@ def desk_error(error: Exception) -> HTTPException:
 
 
 DESK_ERRORS = (services.ForbiddenError, services.NotFoundError, services.ConflictError, services.InvalidQuestionError)
+
+
+@app.get("/agent/runs/{run_id}/surface")
+async def run_surface(
+    run_id: str,
+    user: UserContext = Depends(current_user),
+    client: Client = Depends(temporal),
+    log: PostgresRequestLog = Depends(request_log),
+    feed: PostgresIncidentDesk = Depends(incident_feed),
+) -> list[dict[str, object]]:
+    try:
+        state = await read_run_state(client.get_workflow_handle(run_id, result_type=AgentRunState))
+    except RunNotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except RunUnavailableError as error:
+        raise HTTPException(status_code=503, detail=str(error), headers={"Retry-After": "5"}) from error
+    if not services.may_read_run(user, state):
+        raise HTTPException(status_code=404, detail="Run not found")
+    item = find_request(await services.requests_for(user, log, feed, datetime.now(UTC)), state.approval_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="This answer has no request card")
+    return request_surface(item)
 
 
 @app.post("/agent/runs/{run_id}/handoff", status_code=201)
