@@ -361,3 +361,53 @@ class PostgresTicketDesk:
                 )
             ).fetchone()
         return row[0]
+
+
+ACCOUNT_COLUMNS = ("username", "password_hash", "groups", "disabled", "created_by", "created_at")
+
+
+class PostgresAccountStore:
+    def __init__(self, pool: AsyncConnectionPool) -> None:
+        self._pool = pool
+
+    async def get(self, username: str) -> dict[str, Any] | None:
+        async with self._pool.connection() as conn:
+            row = await (
+                await conn.execute(
+                    "SELECT username, password_hash, groups, disabled, created_by, created_at FROM accounts "
+                    "WHERE username = %s",
+                    (username,),
+                )
+            ).fetchone()
+        return None if row is None else dict(zip(ACCOUNT_COLUMNS, row, strict=True))
+
+    async def all(self) -> list[dict[str, Any]]:
+        async with self._pool.connection() as conn:
+            rows = await (
+                await conn.execute(
+                    "SELECT username, password_hash, groups, disabled, created_by, created_at FROM accounts "
+                    "ORDER BY username"
+                )
+            ).fetchall()
+        return [dict(zip(ACCOUNT_COLUMNS, row, strict=True)) for row in rows]
+
+    async def create(self, username: str, password_hash: str, groups: list[str], created_by: str) -> bool:
+        async with self._pool.connection() as conn:
+            row = await (
+                await conn.execute(
+                    "INSERT INTO accounts (username, password_hash, groups, created_by) VALUES (%s, %s, %s, %s) "
+                    "ON CONFLICT (username) DO NOTHING RETURNING username",
+                    (username, password_hash, groups, created_by),
+                )
+            ).fetchone()
+        return row is not None
+
+    async def update(
+        self, username: str, groups: list[str] | None, password_hash: str | None, disabled: bool | None
+    ) -> None:
+        async with self._pool.connection() as conn:
+            await conn.execute(
+                "UPDATE accounts SET groups = COALESCE(%s, groups), password_hash = COALESCE(%s, password_hash), "
+                "disabled = COALESCE(%s, disabled), updated_at = now() WHERE username = %s",
+                (groups, password_hash, disabled, username),
+            )

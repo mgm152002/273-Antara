@@ -19,3 +19,5 @@ deploy/aws/overlay/login.env
 deploy/gcp/.state
 deploy/gcp/.kubeconfig
 deploy/gcp/*.pub
+deploy/compose/.lite.env
+deploy/compose/.lite-passwords
