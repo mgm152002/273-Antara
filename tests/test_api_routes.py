@@ -337,3 +337,24 @@ async def test_only_the_asker_can_hand_an_answer_to_a_person(client: httpx.Async
     made = await client.post("/agent/runs/agent-dave/handoff", json=body, headers=DAVE)
     assert made.status_code == 201 and made.json()["reference"] == "TKT-abcdef12"
     assert desk.events == ["handoff agent-dave dave"]
+
+
+async def test_a_request_card_is_served_only_to_the_asker_and_only_for_requests(
+    client: httpx.AsyncClient, temporal: Temporal
+) -> None:
+    from datetime import UTC, datetime
+
+    class Approvals(Requests):
+        async def access_of(self, requester_id: str, limit: int) -> list[dict[str, object]]:
+            now = datetime.now(UTC)
+            row = {"approval_id": "a1", "system": "prod db", "role": "read", "reason": "Q4", "status": "PENDING"}
+            return [{**row, "escalated": False, "created_at": now, "decided_at": None, "expires_at": None}]
+
+    api_app.app.dependency_overrides[api_app.request_log] = lambda: Approvals()
+    api_app.app.dependency_overrides[api_app.incident_feed] = lambda: Approvals()
+    temporal.runs["agent-ask"] = AgentRunState(status="WAITING_APPROVAL", approval_id="a1", requester_id="dave")
+    assert (await client.get("/agent/runs/agent-ask/surface", headers=ALICE)).status_code == 404
+    assert (await client.get("/agent/runs/agent-dave/surface", headers=DAVE)).status_code == 404
+    [message] = (await client.get("/agent/runs/agent-ask/surface", headers=DAVE)).json()
+    texts = [c.get("text") for c in message["createSurface"]["components"]]
+    assert "Read access to prod db" in texts and "Waiting on a manager" in texts
