@@ -410,6 +410,13 @@ class FakeCatalog:
     async def count_in_flight(self) -> int:
         return len(self.uploads)
 
+    async def add_version(self, document_id: str, version_id: str, object_key: str, content_type: str) -> int:
+        self.uploads.append({"document_id": document_id, "version_id": version_id, "object_key": object_key})
+        return 2
+
+    async def set_groups(self, document_id: str, groups: list[str]) -> None:
+        self.documents[document_id] = {**self.documents[document_id], "groups": groups}
+
 
 class _DecisionWorkspace:
     def __init__(self, inbox: "FakeInbox") -> None:

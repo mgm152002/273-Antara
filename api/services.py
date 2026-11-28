@@ -125,6 +125,33 @@ def mark_deletable(user: UserContext, documents: list[dict[str, Any]]) -> list[d
     return [{**document, "can_delete": may_delete(user, document)} for document in documents]
 
 
+async def register_version(
+    user: UserContext,
+    document_id: str,
+    filename: str | None,
+    content_type: str | None,
+    data: bytes,
+    objects: ObjectStore,
+    catalog: DocumentCatalog,
+) -> IngestRequest:
+    await authorize_delete(document_id, user, catalog)
+    check_upload_size(len(data))
+    version_id = str(uuid.uuid4())
+    content_type = content_type or DEFAULT_CONTENT_TYPE
+    object_key = f"originals/{document_id}/{version_id}/{filename or DEFAULT_TITLE}"
+    await objects.put(object_key, data, content_type)
+    await catalog.add_version(document_id, version_id, object_key, content_type)
+    return IngestRequest(
+        document_id=document_id, version_id=version_id, object_key=object_key, content_type=content_type
+    )
+
+
+async def change_audience(user: UserContext, document_id: str, groups: list[str], catalog: DocumentCatalog) -> None:
+    await authorize_delete(document_id, user, catalog)
+    check_sharing(user, groups)
+    await catalog.set_groups(document_id, groups)
+
+
 async def authorize_delete(document_id: str, user: UserContext, catalog: DocumentCatalog) -> None:
     document = await catalog.get(document_id)
     if document is None or document["deleted"]:
@@ -273,6 +300,7 @@ def _ticket_item(row: dict[str, Any]) -> dict[str, Any]:
     return {
         "kind": "ticket",
         "id": f"TKT-{row['ticket_id'][:8]}",
+        "ticket_id": row["ticket_id"],
         "title": row["title"],
         "status": _ticket_status(row),
         "open": row["status"] not in {"RESOLVED", "CLOSED"},
@@ -375,3 +403,57 @@ async def hand_off(
     description = f"{user.user_id} asked: {asked}\n\nThe assistant answered: {state.answer or '(no answer)'}"
     ticket_id = await desk.handoff(run_id, user.user_id, title, description, HANDOFF_PRIORITY)
     return {"ticket_id": ticket_id, "reference": f"TKT-{ticket_id[:8]}"}
+
+
+TICKET_TITLE_CHARS = 120
+
+
+def _priority(priority: str) -> str:
+    if priority not in SLA:
+        raise InvalidQuestionError(f"Priority must be one of {', '.join(SLA)}")
+    return priority
+
+
+async def open_ticket(
+    user: UserContext, desk: TicketDesk, title: str, description: str, priority: str
+) -> dict[str, str]:
+    heading = clean_question(title)
+    if len(heading) > TICKET_TITLE_CHARS:
+        raise InvalidQuestionError(f"Keep the title under {TICKET_TITLE_CHARS} characters")
+    ticket_id = await desk.open(user.user_id, heading, clean_question(description), _priority(priority))
+    return {"ticket_id": ticket_id, "reference": f"TKT-{ticket_id[:8]}"}
+
+
+async def _own_ticket(user: UserContext, desk: TicketDesk, ticket_id: str) -> dict[str, Any]:
+    ticket = await desk.ticket(ticket_id)
+    if ticket is None or ticket["requester_id"] != user.user_id:
+        raise NotFoundError("Ticket not found")
+    return ticket
+
+
+def _reopened(ticket: dict[str, Any]) -> str:
+    return "IN_PROGRESS" if ticket["assignee_id"] else "OPEN"
+
+
+async def my_ticket(user: UserContext, desk: TicketDesk, ticket_id: str, now: datetime) -> dict[str, Any]:
+    ticket = await _own_ticket(user, desk, ticket_id)
+    comments = [{**comment, "created_at": comment["created_at"].isoformat()} for comment in ticket["comments"]]
+    return {**_desk_item(ticket, now), "comments": comments}
+
+
+async def requester_reply(user: UserContext, desk: TicketDesk, ticket_id: str, text: str) -> None:
+    ticket = await _own_ticket(user, desk, ticket_id)
+    reply = clean_question(text)
+    status = _reopened(ticket) if ticket["status"] == "RESOLVED" else None
+    await desk.comment(ticket_id, user.user_id, reply, status)
+
+
+async def change_ticket(
+    user: UserContext, desk: TicketDesk, ticket_id: str, priority: str | None, reopen: bool
+) -> None:
+    _require_desk(user)
+    ticket = await _open_ticket(desk, ticket_id)
+    if reopen and ticket["status"] != "RESOLVED":
+        raise ConflictError("Only a resolved ticket can be reopened")
+    status = _reopened(ticket) if reopen else None
+    await desk.set_fields(ticket_id, _priority(priority) if priority else None, status)

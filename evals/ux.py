@@ -504,6 +504,86 @@ def observability_links(journey: Journey) -> None:
         journey.check(status < 400, f"{name} links to {url}, which answers HTTP {status}")
 
 
+def ticket_thread(journey: Journey) -> None:
+    alice = journey.open("alice", "/#requests")
+    title = f"Badge reader {uuid.uuid4().hex[:4]} rejects my card"
+    alice.locator("#new-ticket-box summary").click()
+    alice.fill("#ticket-title", title)
+    alice.fill("#ticket-description", "Since this morning at the 3rd floor door.")
+    alice.locator("#new-ticket button[type=submit]").click()
+    row = alice.locator(".request", has_text=title)
+    expect(row).to_contain_text("Waiting on the service desk", timeout=15000)
+    expect(row.locator(".thread")).to_contain_text("3rd floor door", timeout=10000)
+    reference = re.search(r"TKT-[0-9a-f]{8}", row.inner_text()).group(0)
+    sam = journey.open("sam", "/#desk")
+    sam.locator(".desk-row", has_text=reference).click()
+    detail = sam.locator("#desk-detail")
+    expect(detail).to_contain_text(reference, timeout=10000)
+    detail.get_by_role("button", name="Take it").click()
+    expect(detail).to_contain_text("In progress", timeout=10000)
+    detail.locator("#desk-priority").select_option("high")
+    detail.get_by_role("button", name="Change priority").click()
+    expect(detail).to_contain_text("high priority", timeout=10000)
+    sam.fill("#desk-reply", "Re-encoded your badge; try again.")
+    detail.get_by_role("button", name="Reply and resolve").click()
+    expect(detail).to_contain_text("Resolved", timeout=10000)
+    expect(row).to_contain_text("Resolved", timeout=20000)
+    expect(row.locator(".thread")).to_contain_text("Re-encoded your badge", timeout=20000)
+    row.locator(".thread textarea").fill("Still rejected at the side door.")
+    row.get_by_role("button", name="Reply and reopen").click()
+    expect(row).to_contain_text("With sam", timeout=20000)
+    expect(row.locator(".thread")).to_contain_text("side door", timeout=20000)
+
+
+def incident_edit(journey: Journey) -> None:
+    erin = journey.open("erin", "/ops#incidents")
+    title = f"Badge readers offline {uuid.uuid4().hex[:4]}"
+    erin.fill("#incident-new-title", title)
+    erin.locator("#new-incident button[type=submit]").click()
+    dialog = erin.locator("#incident-dialog")
+    expect(dialog).to_contain_text(title, timeout=20000)
+    renamed = f"{title} in Austin"
+    erin.fill("#incident-edit-title", renamed)
+    erin.locator("#incident-edit-system").select_option("internet")
+    dialog.get_by_role("button", name="Save title and system").click()
+    expect(dialog.locator("#incident-title")).to_have_text(renamed, timeout=10000)
+    expect(erin.locator("#incidents")).to_contain_text(renamed, timeout=20000)
+    erin.fill("#incident-text", "Closed by the UX suite.")
+    dialog.get_by_role("button", name="Resolve incident").click()
+    expect(dialog).to_contain_text("resolved", timeout=10000)
+
+
+def document_edit(journey: Journey) -> None:
+    dave = journey.open("dave", "/#documents")
+    name = f"badge-policy-{uuid.uuid4().hex[:6]}.md"
+    with tempfile.TemporaryDirectory() as folder:
+        first, second = Path(folder) / name, Path(folder) / f"v2-{name}"
+        first.write_text("# Badge policy\n\nLost badges are replaced at reception within one day.\n")
+        second.write_text("# Badge policy\n\nLost badges are replaced at reception within two hours.\n")
+        dave.set_input_files("#file", str(first))
+        dave.locator("#acl input[value='employees']").check()
+        dave.locator("#upload button[type=submit]").click()
+        row = dave.locator("#docs li", has_text="Badge policy")
+        expect(row).to_contain_text("v1", timeout=60000)
+        bob = journey.open("bob", "/#documents")
+        journey.check(
+            bob.locator("#docs li", has_text="Badge policy").count() == 0, "bob sees an employee-only document"
+        )
+        row.get_by_role("button", name="Edit").click()
+        row.locator(".doc-edit input[value='contractors']").check()
+        row.get_by_role("button", name="Save audience").click()
+        expect(row).to_contain_text("everyone", timeout=10000)
+        bob.reload()
+        expect(bob.locator("#docs li", has_text="Badge policy")).to_be_visible(timeout=15000)
+        row.get_by_role("button", name="Edit").click()
+        row.locator(".doc-edit input[type=file]").set_input_files(str(second))
+        row.get_by_role("button", name="Upload new version").click()
+        expect(row).to_contain_text("v2", timeout=60000)
+        expect(row).not_to_contain_text("indexing", timeout=120000)
+        row.get_by_role("button", name=re.compile("Delete")).click()
+        expect(dave.locator("#docs li", has_text="Badge policy")).to_have_count(0, timeout=60000)
+
+
 def boundary_badge(journey: Journey) -> None:
     page = journey.open("alice")
     badge = page.locator(".side .seal-state")
@@ -589,6 +669,9 @@ JOURNEYS: dict[str, Callable[[Journey], None]] = {
     "mobile": mobile,
     "boundary-badge": boundary_badge,
     "service-desk": service_desk,
+    "ticket-thread": ticket_thread,
+    "incident-edit": incident_edit,
+    "document-edit": document_edit,
     "sign-in": sign_in_page,
     "accounts": accounts_admin,
     "no-overflow": no_overflow,
