@@ -394,6 +394,20 @@ class FakeCatalog:
     ) -> None:
         self.uploads.append({"document_id": document_id, "title": title, "groups": groups, "owner_id": owner_id})
 
+    async def add_version(
+        self, document_id: str, version_id: str, uploaded_by: str, object_key: str, content_type: str, note: str
+    ) -> int:
+        self.added = getattr(self, "added", []) + [
+            (document_id, version_id, uploaded_by, object_key, content_type, note)
+        ]
+        versions = self.documents[document_id].setdefault("versions", [])
+        number = max((v["version_number"] for v in versions), default=0) + 1
+        versions.append({"version_id": version_id, "version_number": number, "status": "UPLOADED"})
+        return number
+
+    async def set_active(self, document_id: str, version_id: str) -> None:
+        self.documents[document_id]["active_version_id"] = version_id
+
     async def list_for_groups(self, groups: list[str], title: str | None = None) -> list[dict[str, Any]]:
         self.listed = (groups, title)
         return [

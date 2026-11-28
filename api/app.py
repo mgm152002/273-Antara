@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import Cookie, Depends, FastAPI, Form, HTTPException, Request, Response, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from opentelemetry import trace
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
@@ -33,7 +33,7 @@ from api.postgres import (
     PostgresTicketDesk,
 )
 from api.runs import RunNotFoundError, RunUnavailableError, read_run_state
-from api.signoz import SignozClient, SignozTraces
+from api.signoz import SignozClient, SignozDashboards, SignozTraces
 from api.surfaces import find_request, request_surface
 from common import storage
 from common.config import settings
@@ -49,6 +49,10 @@ from reconciler.services import ingest_workflow_id
 mimetypes.add_type("font/woff2", ".woff2")
 
 STATIC_DIR = Path(__file__).parent / "static"
+# The React helpdesk (web/), built by `npm run build` into api/static/app.
+APP_DIR = STATIC_DIR / "app"
+OPS_DASHBOARD = "Antara operations"
+K8S_DASHBOARD = "Antara Kubernetes"
 
 
 class AppState:
@@ -82,7 +86,6 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Antara API", lifespan=lifespan)
 app.mount("/metrics", make_asgi_app())
-app.mount("/fonts", StaticFiles(directory=STATIC_DIR / "fonts"), name="fonts")
 app.mount("/a2ui", StaticFiles(directory=STATIC_DIR / "a2ui"), name="a2ui")
 app.include_router(ops_router)
 FastAPIInstrumentor.instrument_app(app, excluded_urls="healthz,metrics")
@@ -144,24 +147,53 @@ async def admit_agent(client: Client = Depends(temporal)) -> None:
 REVALIDATE = {"Cache-Control": "no-cache"}
 
 
+NOT_BUILT = (
+    "<!doctype html><title>Antara</title><p>The web app is not built. "
+    "Run <code>npm ci && npm run build</code> in <code>web/</code>, or use <code>scripts/lite.sh up</code>.</p>"
+)
+
+
 @app.get("/", include_in_schema=False)
-async def index() -> FileResponse:
-    return FileResponse(STATIC_DIR / "index.html", headers=REVALIDATE)
+async def index() -> Response:
+    page = APP_DIR / "index.html"
+    if not page.is_file():
+        return HTMLResponse(NOT_BUILT, status_code=503, headers=REVALIDATE)
+    return FileResponse(page, headers=REVALIDATE)
+
+
+@app.get("/assets/{name}", include_in_schema=False)
+async def app_asset(name: str) -> FileResponse:
+    # Vite names every asset by its content hash, so a cached copy never goes stale.
+    path = APP_DIR / "assets" / name
+    if "/" in name or name.startswith(".") or not path.is_file():
+        raise HTTPException(status_code=404)
+    media_type = "text/javascript" if name.endswith(".js") else None
+    return FileResponse(path, media_type=media_type, headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
+def dashboards() -> SignozDashboards:
+    return SignozDashboards(signoz)
+
+
+async def _dashboard(board: SignozDashboards, title: str) -> RedirectResponse:
+    base = settings.signoz_public_url.rstrip("/")
+    try:
+        found = await board.find(title)
+    except Exception:  # SigNoz down or not provisioned yet: its dashboard list still helps.
+        found = None
+    return RedirectResponse(f"{base}/dashboard/{found}" if found else f"{base}/dashboard", status_code=302)
 
 
 @app.get("/ops", include_in_schema=False)
-async def ops_console() -> FileResponse:
-    return FileResponse(STATIC_DIR / "ops.html", headers=REVALIDATE)
+async def ops_console(board: SignozDashboards = Depends(dashboards)) -> RedirectResponse:
+    """The operations dashboards live in SigNoz; the controls are on the helpdesk's Operations page."""
+    return await _dashboard(board, OPS_DASHBOARD)
 
 
-@app.get("/login.js", include_in_schema=False)
-async def login_script() -> FileResponse:
-    return FileResponse(STATIC_DIR / "login.js", media_type="text/javascript", headers=REVALIDATE)
-
-
-@app.get("/shell.css", include_in_schema=False)
-async def shell_stylesheet() -> FileResponse:
-    return FileResponse(STATIC_DIR / "shell.css", media_type="text/css", headers=REVALIDATE)
+@app.get("/ops/kubernetes", include_in_schema=False)
+async def kubernetes_console(board: SignozDashboards = Depends(dashboards)) -> RedirectResponse:
+    """Nodes, pods and containers, on the Kubernetes deployments."""
+    return await _dashboard(board, K8S_DASHBOARD)
 
 
 @app.get("/auth/config")
@@ -173,6 +205,9 @@ async def auth_config() -> dict[str, object]:
         "client_id": settings.oidc_client_id,
         "users": users,
         "environment": settings.environment_label,
+        "signoz_url": settings.signoz_public_url.rstrip("/"),
+        "temporal_url": settings.temporal_ui_url.rstrip("/"),
+        "model": settings.llm_model,
     }
 
 
@@ -213,7 +248,7 @@ async def who_am_i(user: UserContext = Depends(current_user)) -> dict[str, objec
 @app.get("/auth/check/{group}", include_in_schema=False)
 async def check_tool_access(group: str, antara_session: Annotated[str, Cookie()] = "") -> Response:
     status = tool_access(group, antara_session)
-    return Response(status_code=status, headers={"Location": "/ops"} if status == 302 else None)
+    return Response(status_code=status, headers={"Location": "/#operations"} if status == 302 else None)
 
 
 @app.get("/healthz")
@@ -263,9 +298,87 @@ async def get_document(
     document_id: str, user: UserContext = Depends(current_user), documents: PostgresDocumentCatalog = Depends(catalog)
 ) -> dict[str, object]:
     try:
-        return await services.readable_document(document_id, user, documents)
+        return await services.document_detail(document_id, user, documents)
     except services.NotFoundError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
+
+
+@app.get("/documents/{document_id}/content")
+async def preview_document(
+    document_id: str,
+    version: str | None = None,
+    user: UserContext = Depends(current_user),
+    documents: PostgresDocumentCatalog = Depends(catalog),
+    store: S3ObjectStore = Depends(objects),
+) -> dict[str, object]:
+    try:
+        return await services.document_preview(document_id, user, documents, store, version)
+    except services.NotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+
+@app.get("/documents/{document_id}/file")
+async def document_file(
+    document_id: str,
+    version: str | None = None,
+    user: UserContext = Depends(current_user),
+    documents: PostgresDocumentCatalog = Depends(catalog),
+    store: S3ObjectStore = Depends(objects),
+) -> Response:
+    try:
+        data, content_type, title = await services.document_file(document_id, user, documents, store, version)
+    except services.NotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    # Shown inline (PDFs in the preview); never cached, since access can be revoked.
+    safe = title.replace('"', "")
+    headers = {"Content-Disposition": f'inline; filename="{safe}"', "Cache-Control": "private, no-store"}
+    return Response(data, media_type=content_type, headers=headers)
+
+
+VERSION_ERRORS = {
+    services.NotFoundError: 404,
+    services.ForbiddenError: 403,
+    services.ConflictError: 409,
+    services.TooLargeError: 413,
+    services.InvalidQuestionError: 422,
+}
+
+
+@app.post(
+    "/documents/{document_id}/versions", status_code=202, dependencies=[Depends(admission), Depends(admit_ingest)]
+)
+async def upload_version(
+    document_id: str,
+    file: UploadFile,
+    note: str = Form(""),
+    user: UserContext = Depends(current_user),
+    client: Client = Depends(temporal),
+    documents: PostgresDocumentCatalog = Depends(catalog),
+    store: S3ObjectStore = Depends(objects),
+) -> dict[str, str]:
+    try:
+        request = await services.register_version(
+            document_id, user, file.filename, file.content_type, await file.read(), note, store, documents
+        )
+    except tuple(VERSION_ERRORS) as error:
+        raise HTTPException(status_code=VERSION_ERRORS[type(error)], detail=str(error)) from error
+    workflow_id = ingest_workflow_id(request.version_id)
+    await client.start_workflow(Workflows.INGEST, request, id=workflow_id, task_queue=INGEST_CPU)
+    return {"document_id": document_id, "version_id": request.version_id, "workflow_id": workflow_id}
+
+
+@app.post("/documents/{document_id}/versions/{version_id}/restore")
+async def restore_version(
+    document_id: str,
+    version_id: str,
+    user: UserContext = Depends(current_user),
+    documents: PostgresDocumentCatalog = Depends(catalog),
+) -> dict[str, object]:
+    try:
+        changed = await services.restore_version(document_id, version_id, user, documents)
+        return {**await services.document_detail(document_id, user, documents), "changed": changed}
+    except tuple(VERSION_ERRORS) as error:
+        raise HTTPException(status_code=VERSION_ERRORS[type(error)], detail=str(error)) from error
 
 
 @app.delete("/documents/{document_id}", status_code=202)
@@ -447,12 +560,29 @@ async def desk_ticket(
         raise desk_error(error) from error
 
 
+class Assignment(BaseModel):
+    # Leave it out to take the ticket yourself; null puts it back in the queue.
+    assignee: str | None = ""
+
+
+@app.get("/desk/agents")
+async def desk_agents(user: UserContext = Depends(current_user)) -> list[str]:
+    try:
+        return services.desk_agents(user, settings.desk_agents, settings.login_users)
+    except DESK_ERRORS as error:
+        raise desk_error(error) from error
+
+
 @app.post("/desk/tickets/{ticket_id}/assign")
 async def assign_ticket(
-    ticket_id: str, user: UserContext = Depends(current_user), desk: PostgresTicketDesk = Depends(ticket_desk)
+    ticket_id: str,
+    body: Assignment | None = None,
+    user: UserContext = Depends(current_user),
+    desk: PostgresTicketDesk = Depends(ticket_desk),
 ) -> dict[str, object]:
     try:
-        await services.assign_ticket(user, desk, ticket_id)
+        agents = services.desk_agents(user, settings.desk_agents, settings.login_users)
+        await services.assign_ticket(user, desk, ticket_id, (body or Assignment()).assignee, agents)
         return await services.desk_ticket(user, desk, ticket_id, datetime.now(UTC))
     except DESK_ERRORS as error:
         raise desk_error(error) from error
@@ -468,6 +598,34 @@ async def reply_to_ticket(
     try:
         await services.reply_to_ticket(user, desk, ticket_id, body.text, body.resolve)
         return await services.desk_ticket(user, desk, ticket_id, datetime.now(UTC))
+    except DESK_ERRORS as error:
+        raise desk_error(error) from error
+
+
+class RequesterReply(BaseModel):
+    text: str = Field(max_length=4000)
+
+
+@app.get("/me/tickets/{ticket_id}")
+async def my_ticket(
+    ticket_id: str, user: UserContext = Depends(current_user), desk: PostgresTicketDesk = Depends(ticket_desk)
+) -> dict[str, object]:
+    try:
+        return await services.my_ticket(user, desk, ticket_id, datetime.now(UTC))
+    except DESK_ERRORS as error:
+        raise desk_error(error) from error
+
+
+@app.post("/me/tickets/{ticket_id}/replies")
+async def reply_to_my_ticket(
+    ticket_id: str,
+    body: RequesterReply,
+    user: UserContext = Depends(current_user),
+    desk: PostgresTicketDesk = Depends(ticket_desk),
+) -> dict[str, object]:
+    try:
+        await services.reply_as_requester(user, desk, ticket_id, body.text)
+        return await services.my_ticket(user, desk, ticket_id, datetime.now(UTC))
     except DESK_ERRORS as error:
         raise desk_error(error) from error
 

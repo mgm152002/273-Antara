@@ -29,15 +29,47 @@ class PostgresDocumentCatalog:
             )
             await conn.execute(
                 "INSERT INTO document_versions "
-                "(version_id, document_id, version_number, status, object_key, content_type) "
-                "VALUES (%s, %s, 1, %s, %s, %s)",
-                (version_id, document_id, VersionStatus.UPLOADED, object_key, content_type),
+                "(version_id, document_id, version_number, status, object_key, content_type, uploaded_by) "
+                "VALUES (%s, %s, 1, %s, %s, %s, %s)",
+                (version_id, document_id, VersionStatus.UPLOADED, object_key, content_type, owner_id),
             )
             async with conn.cursor() as cursor:
                 await cursor.executemany(
                     "INSERT INTO document_acl (document_id, group_name) VALUES (%s, %s)",
                     [(document_id, group) for group in groups],
                 )
+
+    async def add_version(
+        self, document_id: str, version_id: str, uploaded_by: str, object_key: str, content_type: str, note: str
+    ) -> int:
+        async with self._pool.connection() as conn, conn.transaction():
+            # Lock the document so two uploads at once cannot take the same version number.
+            await conn.execute("SELECT 1 FROM documents WHERE document_id::text = %s FOR UPDATE", (document_id,))
+            row = await (
+                await conn.execute(
+                    "INSERT INTO document_versions "
+                    "(version_id, document_id, version_number, status, object_key, content_type, uploaded_by, note) "
+                    "SELECT %s, %s, coalesce(max(version_number), 0) + 1, %s, %s, %s, %s, %s "
+                    "FROM document_versions WHERE document_id::text = %s RETURNING version_number",
+                    (
+                        version_id,
+                        document_id,
+                        VersionStatus.UPLOADED,
+                        object_key,
+                        content_type,
+                        uploaded_by,
+                        note or None,
+                        document_id,
+                    ),
+                )
+            ).fetchone()
+        return int(row[0])
+
+    async def set_active(self, document_id: str, version_id: str) -> None:
+        async with self._pool.connection() as conn:
+            await conn.execute(
+                "UPDATE documents SET active_version_id = %s WHERE document_id::text = %s", (version_id, document_id)
+            )
 
     async def list_for_groups(self, groups: list[str], title: str | None = None) -> list[dict[str, Any]]:
         async with self._pool.connection() as conn:
@@ -93,8 +125,9 @@ class PostgresDocumentCatalog:
                 return None
             versions = await (
                 await conn.execute(
-                    "SELECT version_id::text, version_number, status, error FROM document_versions "
-                    "WHERE document_id::text = %s ORDER BY version_number",
+                    "SELECT version_id::text, version_number, status, error, object_key, text_key, content_type, "
+                    "created_at, uploaded_by, note "
+                    "FROM document_versions WHERE document_id::text = %s ORDER BY version_number",
                     (document_id,),
                 )
             ).fetchall()
@@ -105,7 +138,21 @@ class PostgresDocumentCatalog:
             "deleted": document[2],
             "owner_id": document[3],
             "groups": list(document[4]),
-            "versions": [{"version_id": v[0], "version_number": v[1], "status": v[2], "error": v[3]} for v in versions],
+            "versions": [
+                {
+                    "version_id": v[0],
+                    "version_number": v[1],
+                    "status": v[2],
+                    "error": v[3],
+                    "object_key": v[4],
+                    "text_key": v[5],
+                    "content_type": v[6],
+                    "created_at": v[7].isoformat(),
+                    "uploaded_by": v[8],
+                    "note": v[9],
+                }
+                for v in versions
+            ],
         }
 
 
@@ -331,12 +378,15 @@ class PostgresTicketDesk:
             "comments": [{"author_id": c[0], "text": c[1], "created_at": c[2]} for c in comments],
         }
 
-    async def assign(self, ticket_id: str, assignee_id: str) -> None:
+    async def assign(self, ticket_id: str, assignee_id: str | None) -> None:
+        # Someone holding it means In progress; back in the queue means Open again.
         async with self._pool.connection() as conn:
             await conn.execute(
-                "UPDATE tickets SET assignee_id = %s, updated_at = now(), "
-                "status = CASE WHEN status = 'OPEN' THEN 'IN_PROGRESS' ELSE status END WHERE ticket_id::text = %s",
-                (assignee_id, ticket_id),
+                "UPDATE tickets SET assignee_id = %s, updated_at = now(), status = CASE "
+                "WHEN %s::text IS NOT NULL AND status = 'OPEN' THEN 'IN_PROGRESS' "
+                "WHEN %s::text IS NULL AND status = 'IN_PROGRESS' THEN 'OPEN' ELSE status END "
+                "WHERE ticket_id::text = %s",
+                (assignee_id, assignee_id, assignee_id, ticket_id),
             )
 
     async def comment(self, ticket_id: str, author_id: str, text: str, status: str | None) -> None:

@@ -118,6 +118,143 @@ async def test_document_details_are_hidden_from_anyone_whose_groups_cannot_read_
         await services.readable_document("missing", DAVE, catalog)
 
 
+def versioned(document: dict, text_key: str | None, status: str = "READY") -> dict:
+    version = {
+        "version_id": "v1",
+        "version_number": 1,
+        "status": status,
+        "error": None,
+        "object_key": "raw/d",
+        "text_key": text_key,
+        "content_type": "text/markdown",
+    }
+    return {**document, "active_version_id": "v1", "versions": [version]}
+
+
+async def test_a_reader_previews_a_documents_extracted_text() -> None:
+    catalog = FakeCatalog({"d2": versioned(HANDBOOK, "text/d2")})
+    store = FakeObjectStore({"text/d2": b"# Handbook\n\nBe kind.", "raw/d": b"%PDF"})
+    preview = await services.document_preview("d2", ALICE, catalog, store)
+    assert preview == {"title": "handbook.md", "status": "READY", "text": "# Handbook\n\nBe kind.", "truncated": False}
+    with pytest.raises(services.NotFoundError):
+        await services.document_preview("d2", BOB, catalog, store)
+
+
+async def test_a_preview_of_a_document_still_indexing_has_no_text_yet() -> None:
+    catalog = FakeCatalog(
+        {"d2": versioned(HANDBOOK, None, "PROCESSING"), "d3": {**HANDBOOK, "active_version_id": None, "versions": []}}
+    )
+    store = FakeObjectStore()
+    assert (await services.document_preview("d2", ALICE, catalog, store))["text"] is None
+    assert (await services.document_preview("d3", ALICE, catalog, store))["status"] == "UPLOADED"
+
+
+async def test_a_long_preview_is_cut_and_says_so() -> None:
+    catalog = FakeCatalog({"d2": versioned(HANDBOOK, "text/d2")})
+    store = FakeObjectStore({"text/d2": b"a" * (services.PREVIEW_CHARS + 5)})
+    preview = await services.document_preview("d2", ALICE, catalog, store)
+    assert len(preview["text"]) == services.PREVIEW_CHARS and preview["truncated"] is True
+
+
+async def test_a_reader_opens_the_original_file() -> None:
+    catalog = FakeCatalog(
+        {"d2": versioned(HANDBOOK, "text/d2"), "d3": {**HANDBOOK, "active_version_id": None, "versions": []}}
+    )
+    store = FakeObjectStore({"raw/d": b"# Handbook"})
+    assert await services.document_file("d2", ALICE, catalog, store) == (b"# Handbook", "text/markdown", "handbook.md")
+    for user, key in ((BOB, "d2"), (ALICE, "d3")):
+        with pytest.raises(services.NotFoundError):
+            await services.document_file(key, user, catalog, store)
+
+
+def two_versions(active: str = "v2", second_status: str = "READY") -> dict:
+    first = {
+        "version_id": "v1",
+        "version_number": 1,
+        "status": "READY",
+        "object_key": "raw/1",
+        "text_key": "text/1",
+        "content_type": "text/markdown",
+    }
+    second = {
+        "version_id": "v2",
+        "version_number": 2,
+        "status": second_status,
+        "object_key": "raw/2",
+        "text_key": "text/2",
+    }
+    return {**HANDBOOK, "active_version_id": active, "versions": [first, second]}
+
+
+async def test_an_editor_uploads_a_new_version_that_is_ingested_like_the_first() -> None:
+    catalog, store = FakeCatalog({"d2": two_versions()}), FakeObjectStore()
+    request = await services.register_version(
+        "d2", ALICE, "handbook.md", "text/markdown", b"# Handbook v3", "  Adds the parking rules  ", store, catalog
+    )
+    assert request.document_id == "d2" and request.object_key == f"originals/d2/{request.version_id}/handbook.md"
+    assert store.objects[request.object_key] == b"# Handbook v3"
+    assert catalog.added == [
+        ("d2", request.version_id, "alice", request.object_key, "text/markdown", "Adds the parking rules")
+    ]
+    assert catalog.documents["d2"]["versions"][-1]["version_number"] == 3
+
+
+async def test_only_the_owner_or_a_publisher_adds_a_version() -> None:
+    catalog, store = FakeCatalog({"d2": two_versions()}), FakeObjectStore()
+    with pytest.raises(services.ForbiddenError):
+        await services.register_version("d2", CAROL, "h.md", "text/markdown", b"x", "", store, catalog)
+    with pytest.raises(services.NotFoundError):
+        await services.register_version("d2", BOB, "h.md", "text/markdown", b"x", "", store, catalog)
+    await services.register_version(
+        "d2", UserContext("erin", ["operators", "employees"]), "h.md", None, b"x", "", store, catalog
+    )
+    assert store.objects == {catalog.added[0][3]: b"x"} and catalog.added[0][4] == services.DEFAULT_CONTENT_TYPE
+
+
+async def test_a_new_version_waits_until_the_last_one_is_indexed_and_fits_the_size_limit() -> None:
+    catalog, store = FakeCatalog({"d2": two_versions(active="v1", second_status="PROCESSING")}), FakeObjectStore()
+    with pytest.raises(services.ConflictError, match="still being indexed"):
+        await services.register_version("d2", ALICE, "h.md", "text/markdown", b"x", "", store, catalog)
+    catalog = FakeCatalog({"d2": two_versions()})
+    with pytest.raises(services.TooLargeError):
+        big = b"a" * (services.MAX_UPLOAD_BYTES + 1)
+        await services.register_version("d2", ALICE, "h.md", "text/markdown", big, "", store, catalog)
+    with pytest.raises(services.InvalidQuestionError):
+        await services.register_version("d2", ALICE, "h.md", "text/markdown", b"x", "n" * 501, store, catalog)
+
+
+async def test_an_editor_makes_an_earlier_ready_version_current_again() -> None:
+    catalog = FakeCatalog({"d2": two_versions()})
+    assert await services.restore_version("d2", "v1", ALICE, catalog) is True
+    assert catalog.documents["d2"]["active_version_id"] == "v1"
+    assert await services.restore_version("d2", "v1", ALICE, catalog) is False
+    with pytest.raises(services.NotFoundError):
+        await services.restore_version("d2", "v9", ALICE, catalog)
+    with pytest.raises(services.ForbiddenError):
+        await services.restore_version("d2", "v2", CAROL, catalog)
+    catalog = FakeCatalog({"d2": two_versions(active="v1", second_status="FAILED")})
+    with pytest.raises(services.ConflictError, match="FAILED"):
+        await services.restore_version("d2", "v2", ALICE, catalog)
+
+
+async def test_any_version_can_be_previewed_and_opened() -> None:
+    catalog = FakeCatalog({"d2": two_versions()})
+    store = FakeObjectStore({"text/1": b"old", "text/2": b"new", "raw/1": b"r1"})
+    assert (await services.document_preview("d2", ALICE, catalog, store))["text"] == "new"
+    assert (await services.document_preview("d2", ALICE, catalog, store, "v1"))["text"] == "old"
+    assert (await services.document_file("d2", ALICE, catalog, store, "v1"))[0] == b"r1"
+    with pytest.raises(services.NotFoundError):
+        await services.document_preview("d2", ALICE, catalog, store, "v9")
+
+
+async def test_document_details_list_versions_without_storage_keys_and_say_who_may_edit() -> None:
+    catalog = FakeCatalog({"d2": two_versions()})
+    detail = await services.document_detail("d2", ALICE, catalog)
+    assert detail["can_edit"] is True and detail["active_version_id"] == "v2"
+    assert [set(v) & {"object_key", "text_key"} for v in detail["versions"]] == [set(), set()]
+    assert (await services.document_detail("d2", CAROL, catalog))["can_edit"] is False
+
+
 async def test_only_the_owner_operators_or_security_leads_may_delete_a_document() -> None:
     catalog = FakeCatalog({"d1": SECRET_DOC, "d2": HANDBOOK})
     await services.authorize_delete("d2", ALICE, catalog)
@@ -381,7 +518,7 @@ class Desk:
     async def ticket(self, ticket_id: str) -> dict[str, object] | None:
         return self.rows.get(ticket_id)
 
-    async def assign(self, ticket_id: str, assignee_id: str) -> None:
+    async def assign(self, ticket_id: str, assignee_id: str | None) -> None:
         self.assigned.append((ticket_id, assignee_id))
 
     async def comment(self, ticket_id: str, author_id: str, text: str, status: str | None) -> None:
@@ -447,6 +584,26 @@ async def test_an_agent_can_take_a_ticket_but_not_a_resolved_or_missing_one() ->
         await services.assign_ticket(ALICE, desk, "t1")
 
 
+AGENTS = ["nina", "sam"]
+
+
+async def test_an_agent_assigns_a_ticket_to_a_colleague_or_back_to_the_queue() -> None:
+    desk = Desk([desk_row("t1", "medium", timedelta(hours=1))])
+    await services.assign_ticket(SAM, desk, "t1", "nina", AGENTS)
+    await services.assign_ticket(SAM, desk, "t1", None, AGENTS)
+    assert desk.assigned == [("t1", "nina"), ("t1", None)]
+    with pytest.raises(services.InvalidQuestionError, match="not on the service desk"):
+        await services.assign_ticket(SAM, desk, "t1", "mallory", AGENTS)
+
+
+def test_the_desk_roster_is_the_configured_agents_and_anyone_on_the_desk_who_signs_in() -> None:
+    users = {"kim": {"groups": ["service-desk"]}, "alice": {"groups": ["employees"]}}
+    assert services.desk_agents(SAM, ["nina", "sam"], users) == ["kim", "nina", "sam"]
+    assert services.desk_agents(UserContext("lee", ["service-desk"]), [], {}) == ["lee"]
+    with pytest.raises(services.ForbiddenError):
+        services.desk_agents(ALICE, AGENTS, users)
+
+
 async def test_a_reply_is_recorded_and_can_resolve_the_ticket() -> None:
     desk = Desk([desk_row("t1", "medium", timedelta(hours=1))])
     await services.reply_to_ticket(SAM, desk, "t1", "  Try the left port.  ", resolve=False)
@@ -471,6 +628,42 @@ async def test_an_agent_reads_a_ticket_with_its_comments() -> None:
     assert found["reference"] == "TKT-t1" and found["comments"][0]["created_at"] == NOW.isoformat()
     with pytest.raises(services.NotFoundError):
         await services.desk_ticket(SAM, desk, "t9", NOW)
+
+
+async def test_a_requester_reads_their_own_ticket_with_the_whole_conversation() -> None:
+    desk = Desk([desk_row("t1", "medium", timedelta(hours=1))])
+    desk.rows["t1"]["description"] = "The dock on desk 7C does not detect my monitors"
+    desk.rows["t1"]["comments"] = [{"author_id": "sam", "text": "On it", "created_at": NOW}]
+    found = await services.my_ticket(ALICE, desk, "t1", NOW)
+    assert found["reference"] == "TKT-t1" and found["description"].startswith("The dock")
+    assert found["comments"] == [{"author_id": "sam", "text": "On it", "created_at": NOW.isoformat()}]
+    assert (await services.my_ticket(SAM, desk, "t1", NOW))["reference"] == "TKT-t1"
+
+
+async def test_nobody_else_can_read_or_answer_someone_elses_ticket() -> None:
+    desk = Desk([desk_row("t1", "medium", timedelta(hours=1))])
+    for call in (services.my_ticket(CAROL, desk, "t1", NOW), services.reply_as_requester(CAROL, desk, "t1", "hi")):
+        with pytest.raises(services.NotFoundError):
+            await call
+    with pytest.raises(services.NotFoundError):
+        await services.my_ticket(ALICE, desk, "t9", NOW)
+
+
+async def test_a_requester_answers_in_the_ticket_without_changing_its_status() -> None:
+    desk = Desk(
+        [desk_row("t1", "medium", timedelta(hours=1)), desk_row("t2", "medium", timedelta(hours=1), "RESOLVED")]
+    )
+    await services.reply_as_requester(ALICE, desk, "t1", "  It is the left monitor.  ")
+    assert desk.comments == [("t1", "alice", "It is the left monitor.", None)]
+    with pytest.raises(services.ConflictError, match="new request"):
+        await services.reply_as_requester(ALICE, desk, "t2", "Still broken")
+    with pytest.raises(services.InvalidQuestionError):
+        await services.reply_as_requester(ALICE, desk, "t1", "   ")
+
+
+async def test_my_requests_link_a_ticket_to_its_conversation() -> None:
+    item = services._ticket_item({**desk_row("abcdef0123", "medium", timedelta(hours=1)), "latest_reply": None})
+    assert item["ticket_id"] == "abcdef0123" and item["id"] == "TKT-abcdef01"
 
 
 async def test_handing_off_an_answer_opens_a_ticket_with_the_question_and_answer() -> None:
