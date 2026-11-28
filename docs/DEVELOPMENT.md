@@ -26,7 +26,11 @@ The compose setup has no tracing backend; observability (SigNoz) runs in the clu
 
 The gateway forwards to Ollama on the host at `http://host.docker.internal:11434/v1`. Point it elsewhere with `LLM_UPSTREAM_URL` and `EMBED_UPSTREAM_URL`.
 
-The schema files in `deploy/sql` only run on an empty database. After pulling new schema files, reset the local data with `docker compose -f deploy/compose/docker-compose.yml down -v`. `009_service_desk.sql` is additive and safe to run on a live database instead: `psql -U antara < deploy/sql/009_service_desk.sql` (on the lite stack, through `docker compose -p antara-lite ... exec -T app-db`).
+The schema files in `deploy/sql` only run on an empty database. After pulling new schema files, reset the local data with `docker compose -f deploy/compose/docker-compose.yml down -v`. Schemas `009` to `011` are additive and safe to run on a live database instead: `scripts/migrate.sh compose` (or `scripts/migrate.sh k3s`; `scripts/local-deploy.sh` runs it).
+
+### Accounts and sign-in
+
+With `AUTH_MODE=password`, people sign in with accounts instead of the identity picker. `LOGIN_USERS` (JSON: name → groups and a `common.passwords` hash) holds the bootstrap admin; give it the `admins` group. Admins then open **Accounts** in the helpdesk to create accounts, assign roles (User, Contractor, Manager, Security lead, Service desk, SRE, Admin), reset passwords and disable accounts; these live in the `accounts` table. Scripts that act for a user (`seed.sh`, `demo_data.py`, `smoke.py`, `ask.py`, `evals.run`) need `ANTARA_SERVICE_TOKEN`; `python -m evals.ux` signs in for real and needs `ANTARA_DEMO_PASSWORD` (shared by the demo accounts) and `ANTARA_ADMIN_PASSWORD`.
 
 ## Demo identities
 
